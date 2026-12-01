@@ -28,7 +28,7 @@
   },
   "typo3": {
     "sourceRepository": "https://github.com/TYPO3/typo3",
-    "sourceTag": "4b32a68027606a333cda9a51f97aae5ac7c8ebe3",
+    "sourceTag": "2314393df826c05e4b89e1dec90a7e932aa01751",
     "sourcePath": "Build/Sources/TypeScript"
   },
   "private": true
