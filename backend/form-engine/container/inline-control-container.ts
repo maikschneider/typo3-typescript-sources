@@ -17,7 +17,7 @@ import { AjaxDispatcher } from './../inline-relation/ajax-dispatcher';
 import DocumentService from '@typo3/core/document-service';
 import { ProgressBarElement } from '@typo3/backend/element/progress-bar-element';
 import Sortable from 'sortablejs';
-import FormEngine from '@typo3/backend/form-engine';
+import FormEngine, { type OnFieldChangeItem } from '@typo3/backend/form-engine';
 import FormEngineValidation from '@typo3/backend/form-engine-validation';
 import Icons from '../../icons';
 import InfoWindow from '../../info-window';
@@ -31,6 +31,11 @@ import type AjaxRequest from '@typo3/core/ajax/ajax-request';
 import type { InlineResponseInterface } from './../inline-relation/inline-response-interface';
 import backendAltDocLabels from '~labels/backend.alt_doc';
 import coreCoreLabels from '~labels/core.core';
+
+// AjaxDispatcher reports a failed request to the user already
+const ignoreReportedFailure = (): void => undefined;
+// A button keeps its current icon when another one fails to load
+const keepCurrentIcon = (): void => undefined;
 
 enum Selectors {
   controlSectionSelector = '.t3js-formengine-irre-control',
@@ -56,7 +61,9 @@ enum Separators {
 }
 
 enum SortDirections {
+  BOTTOM = 'bottom',
   DOWN = 'down',
+  TOP = 'top',
   UP = 'up',
 }
 
@@ -96,18 +103,24 @@ interface InlineEndpoints {
 }
 
 class InlineControlContainer extends HTMLElement {
-  private ajaxDispatcher: AjaxDispatcher = null;
-  private recordsContainer: HTMLDivElement = null;
+  private ajaxDispatcher: AjaxDispatcher | null = null;
+  private recordsContainer: HTMLDivElement | null = null;
+  private liveRegion: HTMLElement | null = null;
   private requestQueue: RequestQueue = {};
   private progressQueue: ProgressQueue = {};
   private readonly noTitleString: string = (coreCoreLabels.get('labels.no_title'));
+  private onFieldChangeItems: OnFieldChangeItem[] = [];
+  private fieldChangeRequested: boolean = false;
+  private fieldChangeTimeout: number | null = null;
+  private pendingImports: number = 0;
+  private uploadInProgress: boolean = false;
 
   public get objectGroup(): string {
-    return this.dataset.objectGroup;
+    return this.dataset.objectGroup ?? '';
   }
 
   public get formField(): string {
-    return this.dataset.formField;
+    return this.dataset.formField ?? '';
   }
 
   public get expandSingle(): boolean {
@@ -119,11 +132,11 @@ class InlineControlContainer extends HTMLElement {
   }
 
   public get min(): number {
-    return parseInt(this.dataset.min, 10) || 0;
+    return parseInt(this.dataset.min ?? '', 10) || 0;
   }
 
   public get max(): number {
-    return parseInt(this.dataset.max, 10) || 0;
+    return parseInt(this.dataset.max ?? '', 10) || 0;
   }
 
   public get type(): 'record' | 'file' | 'language' {
@@ -213,15 +226,50 @@ class InlineControlContainer extends HTMLElement {
   public connectedCallback(): void {
     this.ajaxDispatcher = new AjaxDispatcher(this.objectGroup);
     this.recordsContainer = this.querySelector<HTMLDivElement>(selector`[id="${this.id}_records"]`);
+    if (this.dataset.formengineOnFieldChange) {
+      this.onFieldChangeItems = JSON.parse(this.dataset.formengineOnFieldChange) as OnFieldChangeItem[];
+    }
     this.registerEvents();
   }
 
+  public disconnectedCallback(): void {
+    window.clearTimeout(this.fieldChangeTimeout ?? undefined);
+    this.fieldChangeTimeout = null;
+  }
+
+  /**
+   * Adding or removing several records in one go (multi-selection, multi-upload, synchronizing
+   * localizations) must process the field change once, after all of them have been added or removed.
+   */
+  private requestFieldChange(): void {
+    if (this.onFieldChangeItems.length === 0) {
+      return;
+    }
+    this.fieldChangeRequested = true;
+    this.scheduleFieldChange();
+  }
+
+  private scheduleFieldChange(): void {
+    if (!this.fieldChangeRequested) {
+      return;
+    }
+    window.clearTimeout(this.fieldChangeTimeout ?? undefined);
+    this.fieldChangeTimeout = window.setTimeout((): void => {
+      this.fieldChangeTimeout = null;
+      if (this.pendingImports > 0 || this.uploadInProgress) {
+        return;
+      }
+      this.fieldChangeRequested = false;
+      FormEngine.processOnFieldChange(this.onFieldChangeItems);
+    }, 250);
+  }
+
   private getRecordContainer(objectId: string): HTMLDivElement {
-    return this.querySelector<HTMLDivElement>(selector`[data-object-id="${objectId}"]`);
+    return this.querySelector<HTMLDivElement>(selector`[data-object-id="${objectId}"]`)!;
   }
 
   private getCollapseContent(objectId: string): HTMLDivElement {
-    return this.querySelector<HTMLDivElement>(selector`[id="${objectId}_fields"]`);
+    return this.querySelector<HTMLDivElement>(selector`[id="${objectId}_fields"]`)!;
   }
 
   private collapseElement(objectId: string): void {
@@ -255,6 +303,8 @@ class InlineControlContainer extends HTMLElement {
     await DocumentService.ready();
     this.registerInfoButton();
     this.registerSort();
+    this.registerSortByKeyboard();
+    this.registerLiveRegion();
     this.registerCreateRecordButton();
     this.registerEnableDisableButton();
     this.registerDeleteButton();
@@ -268,10 +318,20 @@ class InlineControlContainer extends HTMLElement {
 
     new RegularEvent('message', this.handlePostMessage).bindTo(window);
 
+    new RegularEvent('typo3:drag-uploader:upload-started', (): void => {
+      this.uploadInProgress = true;
+    }).bindTo(this);
+    new RegularEvent('typo3:drag-uploader:upload-finished', (): void => {
+      if (this.uploadInProgress) {
+        this.uploadInProgress = false;
+        this.scheduleFieldChange();
+      }
+    }).bindTo(this);
+
     if (this.sortable) {
       const recordListContainer = this.recordsContainer;
-      new Sortable(recordListContainer, {
-        group: recordListContainer.getAttribute('id'),
+      new Sortable(recordListContainer!, {
+        group: recordListContainer!.getAttribute('id') ?? undefined,
         handle: '.sortableHandle',
         onSort: (): void => {
           this.updateSorting();
@@ -291,12 +351,12 @@ class InlineControlContainer extends HTMLElement {
 
       if (recordContainer.classList.contains(States.notLoaded)) {
         e.preventDefault();
-        this.loadRecordDetails(objectId);
+        this.loadRecordDetails(objectId!);
         return;
       }
 
       if (this.expandSingle) {
-        this.collapseAllRecords(recordContainer.dataset.objectUid);
+        this.collapseAllRecords(recordContainer.dataset.objectUid ?? '');
       }
     }).bindTo(this);
 
@@ -306,7 +366,7 @@ class InlineControlContainer extends HTMLElement {
       if (recordContainer === null || recordContainer.closest('typo3-formengine-container-inline') !== this) {
         return;
       }
-      this.persistExpandCollapseState(recordContainer.dataset.objectId, true);
+      this.persistExpandCollapseState(recordContainer.dataset.objectId ?? '', true);
     }).bindTo(this);
 
     new RegularEvent('hidden.bs.collapse', (e: Event): void => {
@@ -315,7 +375,7 @@ class InlineControlContainer extends HTMLElement {
       if (recordContainer === null || recordContainer.closest('typo3-formengine-container-inline') !== this) {
         return;
       }
-      this.persistExpandCollapseState(recordContainer.dataset.objectId, false);
+      this.persistExpandCollapseState(recordContainer.dataset.objectId ?? '', false);
     }).bindTo(this);
   }
 
@@ -325,10 +385,31 @@ class InlineControlContainer extends HTMLElement {
       e.stopImmediatePropagation();
 
       this.changeSortingByButton(
-        (targetElement.closest<HTMLDivElement>('[data-object-id]')).dataset.objectId,
+        targetElement.closest<HTMLElement>('[data-object-id]')!.dataset.objectId ?? '',
         <SortDirections>targetElement.dataset.direction,
       );
     }).delegateTo(this, Selectors.controlSectionSelector + ' [data-action="sort"]');
+  }
+
+  private registerSortByKeyboard(): void {
+    new RegularEvent('keydown', (e: KeyboardEvent, targetElement: HTMLElement): void => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) {
+        return;
+      }
+
+      const recordContainer = targetElement.closest<HTMLElement>('[data-object-id]');
+      if (recordContainer === null || recordContainer.parentElement !== this.recordsContainer) {
+        return;
+      }
+
+      e.preventDefault();
+      this.changeSortingByButton(
+        recordContainer.dataset.objectId!,
+        e.key === 'ArrowUp'
+          ? (e.shiftKey ? SortDirections.TOP : SortDirections.UP)
+          : (e.shiftKey ? SortDirections.BOTTOM : SortDirections.DOWN),
+      );
+    }).delegateTo(this, '.sortableHandle');
   }
 
   private registerCreateRecordButton(): void {
@@ -342,7 +423,10 @@ class InlineControlContainer extends HTMLElement {
           objectId += Separators.structureSeparator + targetElement.dataset.recordUid;
         }
 
-        this.importRecord([objectId, (this.querySelector<HTMLInputElement>(Selectors.createNewRecordBySelectorSelector))?.value], targetElement.dataset.recordUid ?? null);
+        const selectedRecordUid = targetElement.dataset.useSelectedRecord === 'true'
+          ? this.querySelector<HTMLSelectElement>(Selectors.createNewRecordBySelectorSelector)?.value
+          : undefined;
+        this.importRecord([objectId, selectedRecordUid], targetElement.dataset.recordUid);
       }
     }).delegateTo(this, Selectors.createNewRecordButtonSelector);
   }
@@ -364,7 +448,7 @@ class InlineControlContainer extends HTMLElement {
       e.preventDefault();
       e.stopImmediatePropagation();
 
-      const selector = this.querySelector<HTMLSelectElement>(Selectors.createNewRecordByPresetSelector);
+      const selector = this.querySelector<HTMLSelectElement>(Selectors.createNewRecordByPresetSelector)!;
       const presetValue = selector?.value;
       if (presetValue === '') {
         return;
@@ -380,12 +464,12 @@ class InlineControlContainer extends HTMLElement {
    */
   private readonly handlePostMessage = (e: MessageEvent): void => {
     if (!MessageUtility.verifyOrigin(e.origin)) {
-      throw 'Denied message sent by ' + e.origin;
+      throw new Error('Denied message sent by ' + e.origin);
     }
 
     if (e.data.actionName === 'typo3:foreignRelation:insert') {
       if (typeof e.data.objectGroup === 'undefined') {
-        throw 'No object group defined for message';
+        throw new Error('No object group defined for message');
       }
 
       if (e.data.objectGroup !== this.objectGroup) {
@@ -398,8 +482,8 @@ class InlineControlContainer extends HTMLElement {
         return;
       }
 
-      this.importRecord([e.data.objectGroup, e.data.uid]).then((): void => {
-        if (e.source) {
+      this.importRecord([e.data.objectGroup, e.data.uid]).then((imported: boolean): void => {
+        if (imported && e.source) {
           const message = {
             actionName: 'typo3:foreignRelation:inserted',
             objectGroup: e.data.objectId,
@@ -429,7 +513,7 @@ class InlineControlContainer extends HTMLElement {
    * @param {string} afterUid
    * @param {string} selectedValue
    */
-  private createRecord(uid: string, markup: string, afterUid: string = null, selectedValue: string = null): void {
+  private createRecord(uid: string, markup: string, afterUid: string | null = null, selectedValue: string | null = null): void {
     let objectId = this.objectGroup;
     if (afterUid !== null) {
       objectId += Separators.structureSeparator + afterUid;
@@ -439,7 +523,7 @@ class InlineControlContainer extends HTMLElement {
       this.getRecordContainer(objectId).insertAdjacentHTML('afterend', markup);
       this.memorizeAddRecord(uid, afterUid, selectedValue);
     } else {
-      this.recordsContainer.insertAdjacentHTML('beforeend', markup);
+      this.recordsContainer!.insertAdjacentHTML('beforeend', markup);
       this.memorizeAddRecord(uid, null, selectedValue);
     }
   }
@@ -448,20 +532,34 @@ class InlineControlContainer extends HTMLElement {
    * @param {Array} params
    * @param {string} afterUid
    */
-  private async importRecord(params: Array<any>, afterUid?: string): Promise<void> {
-    return this.ajaxDispatcher.send<InlineResponseInterface>(
-      this.ajaxDispatcher.newRequest(this.ajaxDispatcher.getEndpoint(this.endpoints.create)),
-      params,
-    ).then(async (response): Promise<void> => {
+  private async importRecord(params: Array<any>, afterUid?: string): Promise<boolean> {
+    this.pendingImports++;
+    try {
+      const response = await this.ajaxDispatcher!.send<InlineResponseInterface>(
+        this.ajaxDispatcher!.newRequest(this.ajaxDispatcher!.getEndpoint(this.endpoints.create)),
+        params,
+      ).catch(ignoreReportedFailure);
+      if (response === undefined) {
+        return false;
+      }
       if (this.isBelowMax()) {
+        const childChildUid = response.compilerInput!.childChildUid ?? null;
         this.createRecord(
-          response.compilerInput.uid,
+          response.compilerInput!.uid,
           response.data,
           typeof afterUid !== 'undefined' ? afterUid : null,
-          typeof response.compilerInput.childChildUid !== 'undefined' ? response.compilerInput.childChildUid : null,
+          childChildUid,
         );
+        // A blank child is only complete once it has been edited. Saving it right away would persist an empty record.
+        if (childChildUid) {
+          this.requestFieldChange();
+        }
       }
-    });
+      return true;
+    } finally {
+      this.pendingImports--;
+      this.scheduleFieldChange();
+    }
   }
 
   private registerEnableDisableButton(): void {
@@ -469,11 +567,11 @@ class InlineControlContainer extends HTMLElement {
       e.preventDefault();
       e.stopImmediatePropagation();
 
-      const objectId = (target.closest<HTMLDivElement>('[data-object-id]')).dataset.objectId;
-      const recordContainer = this.getRecordContainer(objectId);
-      const hiddenFieldName = selector`data${recordContainer.dataset.fieldName}[${target.dataset.hiddenField}]`;
-      const hiddenValueCheckBox = this.querySelector<HTMLInputElement>('[data-formengine-input-name="' + hiddenFieldName + '"');
-      const hiddenValueInput = this.querySelector<HTMLInputElement>('[name="' + hiddenFieldName + '"');
+      const objectId = target.closest<HTMLDivElement>('[data-object-id]')!.dataset.objectId;
+      const recordContainer = this.getRecordContainer(objectId!);
+      const hiddenFieldName = selector`data${recordContainer.dataset.fieldName ?? ''}[${target.dataset.hiddenField ?? ''}]`;
+      const hiddenValueCheckBox = this.querySelector<HTMLInputElement>('[data-formengine-input-name="' + hiddenFieldName + '"')!;
+      const hiddenValueInput = this.querySelector<HTMLInputElement>('[name="' + hiddenFieldName + '"')!;
 
       if (hiddenValueCheckBox !== null && hiddenValueInput !== null) {
         hiddenValueCheckBox.checked = !hiddenValueCheckBox.checked;
@@ -495,8 +593,8 @@ class InlineControlContainer extends HTMLElement {
       }
 
       Icons.getIcon(toggleIcon, Icons.sizes.small).then((markup: string): void => {
-        target.replaceChild(document.createRange().createContextualFragment(markup), target.querySelector('.t3js-icon'));
-      });
+        target.replaceChild(document.createRange().createContextualFragment(markup), target.querySelector('.t3js-icon')!);
+      }, keepCurrentIcon);
     }).delegateTo(this, Selectors.enableDisableRecordButtonSelector);
   }
 
@@ -505,7 +603,7 @@ class InlineControlContainer extends HTMLElement {
       e.preventDefault();
       e.stopImmediatePropagation();
 
-      InfoWindow.showItem(this.dataset.infoTable, this.dataset.infoUid);
+      InfoWindow.showItem(this.dataset.infoTable ?? '', this.dataset.infoUid ?? '');
     }).delegateTo(this, Selectors.infoWindowButton);
   }
 
@@ -515,7 +613,7 @@ class InlineControlContainer extends HTMLElement {
       e.stopImmediatePropagation();
 
       const title = backendAltDocLabels.get('label.confirm.delete_record.title');
-      const content = backendAltDocLabels.get('label.confirm.delete_record.content', [targetElement.dataset.recordInfo]);
+      const content = backendAltDocLabels.get('label.confirm.delete_record.content', [targetElement.dataset.recordInfo ?? '']);
       const modal = Modal.confirm(title, content, Severity.warning, [
         {
           text: backendAltDocLabels.get('buttons.confirm.delete_record.no'),
@@ -531,8 +629,8 @@ class InlineControlContainer extends HTMLElement {
       ]);
       modal.addEventListener('button.clicked', (modalEvent: Event): void => {
         if ((<HTMLAnchorElement>modalEvent.target).name === 'yes') {
-          const objectId = (targetElement.closest<HTMLDivElement>('[data-object-id]')).dataset.objectId;
-          this.deleteRecord(objectId);
+          const objectId = (targetElement.closest<HTMLDivElement>('[data-object-id]')!).dataset.objectId;
+          this.deleteRecord(objectId!);
         }
 
         modal.hideModal();
@@ -553,26 +651,29 @@ class InlineControlContainer extends HTMLElement {
         return;
       }
 
-      this.ajaxDispatcher.send<InlineResponseInterface>(
-        this.ajaxDispatcher.newRequest(this.ajaxDispatcher.getEndpoint(this.endpoints.synchronizelocalize)),
-        [this.objectGroup, targetElement.dataset.type],
+      this.ajaxDispatcher!.send<InlineResponseInterface>(
+        this.ajaxDispatcher!.newRequest(this.ajaxDispatcher!.getEndpoint(this.endpoints.synchronizelocalize)),
+        [this.objectGroup, targetElement.dataset.type ?? ''],
       ).then(async (response): Promise<void> => {
-        this.recordsContainer.insertAdjacentHTML('beforeend', response.data);
+        this.recordsContainer!.insertAdjacentHTML('beforeend', response.data);
 
         const objectIdPrefix = this.objectGroup + Separators.structureSeparator;
-        for (const itemUid of response.compilerInput.delete) {
+        for (const itemUid of response.compilerInput!.delete!) {
           this.deleteRecord(objectIdPrefix + itemUid, true);
         }
 
-        for (const item of Object.values(response.compilerInput.localize)) {
+        for (const item of Object.values(response.compilerInput!.localize ?? {})) {
           if (typeof item.remove !== 'undefined') {
             const removableRecordContainer = this.getRecordContainer(objectIdPrefix + item.remove);
-            removableRecordContainer.parentElement.removeChild(removableRecordContainer);
+            removableRecordContainer.parentElement!.removeChild(removableRecordContainer);
           }
 
           this.memorizeAddRecord(item.uid, null, item.selectedValue);
         }
-      });
+        if (response.compilerInput!.delete!.length > 0 || Object.keys(response.compilerInput!.localize ?? {}).length > 0) {
+          this.requestFieldChange();
+        }
+      }, ignoreReportedFailure);
     }).delegateTo(this, Selectors.synchronizeLocalizeRecordButtonSelector);
   }
 
@@ -585,13 +686,13 @@ class InlineControlContainer extends HTMLElement {
       if (recordContainer !== null) {
         const objectId = recordContainer.dataset.objectId;
         const objectUid = recordContainer.dataset.objectUid;
-        this.handleChangedField(<HTMLSelectElement>targetElement, objectId);
+        this.handleChangedField(<HTMLSelectElement>targetElement, objectId!);
 
         const formField = this.getFormFieldForElements();
         if (formField === null) {
           return;
         }
-        this.updateUnique(<HTMLSelectElement>targetElement, formField, objectUid);
+        this.updateUnique(<HTMLSelectElement>targetElement, formField, objectUid!);
       }
     }).delegateTo(this, Selectors.uniqueValueSelectors);
   }
@@ -601,7 +702,7 @@ class InlineControlContainer extends HTMLElement {
       e.preventDefault();
       e.stopImmediatePropagation();
 
-      this.revertUnique(targetElement.dataset.uid);
+      this.revertUnique(targetElement.dataset.uid ?? '');
     }).delegateTo(this, Selectors.revertUniqueness);
   }
 
@@ -616,8 +717,8 @@ class InlineControlContainer extends HTMLElement {
     const progress = this.getProgress(objectId);
 
     if (!isLoading) {
-      const ajaxRequest = this.ajaxDispatcher.newRequest(this.ajaxDispatcher.getEndpoint(this.endpoints.details));
-      const request = this.ajaxDispatcher.send<InlineResponseInterface>(ajaxRequest, [objectId]);
+      const ajaxRequest = this.ajaxDispatcher!.newRequest(this.ajaxDispatcher!.getEndpoint(this.endpoints.details));
+      const request = this.ajaxDispatcher!.send<InlineResponseInterface>(ajaxRequest, [objectId]);
 
       request.then(async (response): Promise<void> => {
         delete this.requestQueue[objectId];
@@ -630,7 +731,7 @@ class InlineControlContainer extends HTMLElement {
 
         // Now that content is loaded, trigger expand via Bootstrap Collapse
         if (this.expandSingle) {
-          this.collapseAllRecords(recordContainer.dataset.objectUid);
+          this.collapseAllRecords(recordContainer.dataset.objectUid ?? '');
         }
         Collapse.getOrCreateInstance(recordFieldsContainer).show();
 
@@ -680,9 +781,9 @@ class InlineControlContainer extends HTMLElement {
     const expand = isExpanded ? recordElement.dataset.objectUid : '';
     const collapse = isExpanded ? '' : recordElement.dataset.objectUid;
 
-    this.ajaxDispatcher.send(
-      this.ajaxDispatcher.newRequest(this.ajaxDispatcher.getEndpoint(this.endpoints.expandcollapse)),
-      [objectId, expand, collapse]
+    this.ajaxDispatcher!.send(
+      this.ajaxDispatcher!.newRequest(this.ajaxDispatcher!.getEndpoint(this.endpoints.expandcollapse)),
+      [objectId, expand!, collapse!]
     );
   }
 
@@ -691,7 +792,7 @@ class InlineControlContainer extends HTMLElement {
    * @param {string} afterUid
    * @param {string} selectedValue
    */
-  private memorizeAddRecord(newUid: string, afterUid: string = null, selectedValue: string = null): void {
+  private memorizeAddRecord(newUid: string, afterUid: string | null = null, selectedValue: string | null = null): void {
     const formField = this.getFormFieldForElements();
     if (formField === null) {
       return;
@@ -718,7 +819,7 @@ class InlineControlContainer extends HTMLElement {
     document.dispatchEvent(new Event('change'));
 
     this.redrawSortingButtons(this.objectGroup, records);
-    this.setUnique(newUid, selectedValue);
+    this.setUnique(newUid, selectedValue!);
 
     if (!this.isBelowMax()) {
       this.toggleContainerControls(false);
@@ -760,32 +861,46 @@ class InlineControlContainer extends HTMLElement {
    */
   private changeSortingByButton(objectId: string, direction: SortDirections): void {
     const currentRecordContainer = this.getRecordContainer(objectId);
-    const recordUid = currentRecordContainer.dataset.objectUid;
     const recordListContainer = this.recordsContainer;
-    const records = Array.from(recordListContainer.children as HTMLCollectionOf<HTMLElement>).map((child) => child.dataset.objectUid);
-    const position = records.indexOf(recordUid);
-    let isChanged = false;
+    const recordContainers = Array.from(recordListContainer!.children as HTMLCollectionOf<HTMLElement>);
+    const position = recordContainers.indexOf(currentRecordContainer);
+    const focusedElement = document.activeElement;
 
-    if (direction === SortDirections.UP && position > 0) {
-      records[position] = records[position - 1];
-      records[position - 1] = recordUid;
-      isChanged = true;
-    } else if (direction === SortDirections.DOWN && position < records.length - 1) {
-      records[position] = records[position + 1];
-      records[position + 1] = recordUid;
-      isChanged = true;
+    const newPositions: Record<SortDirections, number> = {
+      [SortDirections.UP]: position - 1,
+      [SortDirections.DOWN]: position + 1,
+      [SortDirections.TOP]: 0,
+      [SortDirections.BOTTOM]: recordContainers.length - 1,
+    };
+    const newPosition = newPositions[direction];
+
+    if (newPosition === position || newPosition < 0 || newPosition >= recordContainers.length) {
+      return;
     }
 
-    if (isChanged) {
-      const objectIdPrefix = this.objectGroup + Separators.structureSeparator;
-      const adjustment = direction === SortDirections.UP ? 1 : 0;
-      currentRecordContainer.parentElement.insertBefore(
-        this.getRecordContainer(objectIdPrefix + records[position - adjustment]),
-        this.getRecordContainer(objectIdPrefix + records[position + 1 - adjustment]),
-      );
+    recordListContainer!.insertBefore(
+      currentRecordContainer,
+      newPosition < position ? recordContainers[newPosition] : recordContainers[newPosition].nextElementSibling,
+    );
 
-      this.updateSorting();
+    this.updateSorting();
+
+    if (focusedElement instanceof HTMLElement && document.activeElement !== focusedElement) {
+      focusedElement.focus();
     }
+    this.announce(backendAltDocLabels.get('label.sorting.moved', [String(newPosition + 1), String(recordContainers.length)]));
+  }
+
+  private registerLiveRegion(): void {
+    this.liveRegion = document.createElement('div');
+    this.liveRegion.classList.add('visually-hidden');
+    this.liveRegion.setAttribute('role', 'status');
+    this.liveRegion.setAttribute('aria-live', 'polite');
+    this.append(this.liveRegion);
+  }
+
+  private announce(message: string): void {
+    this.liveRegion!.textContent = message;
   }
 
   private updateSorting(): void {
@@ -795,8 +910,8 @@ class InlineControlContainer extends HTMLElement {
     }
 
     const recordListContainer = this.recordsContainer;
-    const records = Array.from(recordListContainer.querySelectorAll<HTMLElement>(selector`[data-object-parent-group="${this.objectGroup}"][data-placeholder-record="0"]`))
-      .map((child) => child.dataset.objectUid);
+    const records = Array.from(recordListContainer!.querySelectorAll<HTMLElement>(selector`[data-object-parent-group="${this.objectGroup}"][data-placeholder-record="0"]`))
+      .map((child) => child.dataset.objectUid!);
 
     formField.value = records.join(',');
     FormEngine.markFieldAsChanged(formField);
@@ -816,11 +931,11 @@ class InlineControlContainer extends HTMLElement {
     recordContainer.classList.add('t3js-inline-record-deleted');
 
     if (!this.isNewRecord(objectId) && !forceDirectRemoval) {
-      const deleteCommandInput = this.querySelector(selector`[name="cmd${recordContainer.dataset.fieldName}[delete]"]`);
+      const deleteCommandInput = this.querySelector(selector`[name="cmd${recordContainer.dataset.fieldName ?? ''}[delete]"]`)!;
       deleteCommandInput.removeAttribute('disabled');
 
       // Move input field to inline container so we can remove the record container
-      recordContainer.parentElement.insertAdjacentElement('afterbegin', deleteCommandInput);
+      recordContainer.parentElement!.insertAdjacentElement('afterbegin', deleteCommandInput);
     }
 
     new RegularEvent('transitionend', (): void => {
@@ -828,9 +943,12 @@ class InlineControlContainer extends HTMLElement {
       FormEngineValidation.validate(this);
     }).bindTo(recordContainer);
 
-    this.revertUnique(objectUid);
-    this.memorizeRemoveRecord(objectUid);
+    this.revertUnique(objectUid!);
+    this.memorizeRemoveRecord(objectUid!);
     recordContainer.classList.add('form-irre-object--deleted');
+    if (!this.isNewRecord(objectId)) {
+      this.requestFieldChange();
+    }
 
     if (this.isBelowMax()) {
       this.toggleContainerControls(true);
@@ -928,8 +1046,8 @@ class InlineControlContainer extends HTMLElement {
           sortUp.classList.remove('disabled');
         }
         Icons.getIcon(iconIdentifier, Icons.sizes.small).then((markup: string): void => {
-          sortUp.replaceChild(document.createRange().createContextualFragment(markup), sortUp.querySelector('.t3js-icon'));
-        });
+          sortUp.replaceChild(document.createRange().createContextualFragment(markup), sortUp.querySelector('.t3js-icon')!);
+        }, keepCurrentIcon);
       }
 
       const sortDown = recordContainer.querySelector(selector`[data-action="sort"][data-direction="${SortDirections.DOWN}"]`);
@@ -942,8 +1060,8 @@ class InlineControlContainer extends HTMLElement {
           sortDown.classList.remove('disabled');
         }
         Icons.getIcon(iconIdentifier, Icons.sizes.small).then((markup: string): void => {
-          sortDown.replaceChild(document.createRange().createContextualFragment(markup), sortDown.querySelector('.t3js-icon'));
-        });
+          sortDown.replaceChild(document.createRange().createContextualFragment(markup), sortDown.querySelector('.t3js-icon')!);
+        }, keepCurrentIcon);
       }
     });
   }
@@ -1038,7 +1156,7 @@ class InlineControlContainer extends HTMLElement {
     }
     const selectorElement = this.querySelector<HTMLSelectElement>(
       selector`[id="${this.objectGroup}_selector"]`,
-    );
+    )!;
     const unique: UniqueDefinition = TYPO3.settings.FormEngineInline.unique[this.objectGroup];
     if (unique.type === 'select') {
       if (!(unique.selector && unique.max === -1)) {
@@ -1047,7 +1165,7 @@ class InlineControlContainer extends HTMLElement {
         const recordContainer = this.getRecordContainer(recordObjectId);
         let uniqueValueField = recordContainer.querySelector<HTMLSelectElement>(
           '[name="data[' + unique.table + '][' + recordUid + '][' + unique.field + ']"]',
-        );
+        )!;
         const values = InlineControlContainer.getValuesFromHashMap(unique.used);
         if (selectorElement !== null) {
           // remove all items from the new select-item which are already used in other children
@@ -1059,7 +1177,7 @@ class InlineControlContainer extends HTMLElement {
             if (!unique.selector) {
               selectedValue = uniqueValueField.options[0].value;
               uniqueValueField.options[0].selected = true;
-              this.updateUnique(uniqueValueField, formField, recordUid);
+              this.updateUnique(uniqueValueField, formField!, recordUid);
               this.handleChangedField(uniqueValueField, this.objectGroup + '[' + recordUid + ']');
             }
           }
@@ -1080,7 +1198,7 @@ class InlineControlContainer extends HTMLElement {
           for (const record of records) {
             uniqueValueField = this.querySelector<HTMLSelectElement>(
               '[name="data[' + unique.table + '][' + record + '][' + unique.field + ']"]',
-            );
+            )!;
             if (uniqueValueField !== null && record !== recordUid) {
               InlineControlContainer.removeSelectOptionByValue(uniqueValueField, selectedValue);
             }
@@ -1120,7 +1238,7 @@ class InlineControlContainer extends HTMLElement {
     if (unique.selector === 'select') {
       const selectorElement = this.querySelector<HTMLSelectElement>(
         selector`[id="${this.objectGroup}_selector"]`,
-      );
+      )!;
       InlineControlContainer.removeSelectOptionByValue(selectorElement, srcElement.value);
       if (typeof oldValue !== 'undefined') {
         InlineControlContainer.reAddSelectOption(selectorElement, oldValue, unique);
@@ -1167,7 +1285,7 @@ class InlineControlContainer extends HTMLElement {
       '[name="data[' + unique.table + '][' + recordContainer.dataset.objectUid + '][' + unique.field + ']"]',
     );
     if (unique.type === 'select') {
-      let uniqueValue;
+      let uniqueValue: string | undefined;
       if (uniqueValueField !== null) {
         uniqueValue = uniqueValueField.value;
       } else if (recordContainer.dataset.tableUniqueOriginalValue !== '') {
@@ -1177,11 +1295,11 @@ class InlineControlContainer extends HTMLElement {
       }
 
       if (unique.selector === 'select') {
-        if (!isNaN(parseInt(uniqueValue, 10))) {
+        if (!isNaN(parseInt(uniqueValue!, 10))) {
           const selectorElement = this.querySelector<HTMLSelectElement>(
             selector`[id="${this.objectGroup}_selector"]`,
-          );
-          InlineControlContainer.reAddSelectOption(selectorElement, uniqueValue, unique);
+          )!;
+          InlineControlContainer.reAddSelectOption(selectorElement, uniqueValue!, unique);
         }
       }
 
@@ -1202,7 +1320,7 @@ class InlineControlContainer extends HTMLElement {
           '[name="data[' + unique.table + '][' + records[i] + '][' + unique.field + ']"]',
         );
         if (recordObj !== null) {
-          InlineControlContainer.reAddSelectOption(recordObj, uniqueValue, unique);
+          InlineControlContainer.reAddSelectOption(recordObj, uniqueValue!, unique);
         }
       }
 
@@ -1231,7 +1349,7 @@ class InlineControlContainer extends HTMLElement {
     } else {
       value = formField.value;
     }
-    this.querySelector(selector`[id="${objectId}_label"]`).textContent = value.length ? value : this.noTitleString;
+    this.querySelector(selector`[id="${objectId}_label"]`)!.textContent = value.length ? value : this.noTitleString;
   }
 
 }

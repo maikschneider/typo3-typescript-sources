@@ -36,7 +36,7 @@ class BrowseFiles {
       event.preventDefault();
       const detail: FileListActionDetail = event.detail;
       const resource = detail.resources[0];
-      if (resource.type === 'file') {
+      if (resource.type === 'file' && resource.uid !== null) {
         BrowseFiles.insertElement(resource.name, resource.uid, detail.originalAction === FileListActionEvent.primary);
       }
       if (resource.type === 'folder') {
@@ -68,7 +68,7 @@ class BrowseFiles {
 
   private static handleNext(items: ResourceInterface[]): void {
     if (items.length > 0) {
-      const item = items.pop();
+      const item = items.pop()!;
       BrowseFiles.insertElement(item.name, Number(item.uid));
     }
   }
@@ -81,7 +81,7 @@ class BrowseFiles {
     const contentsUrl = document.location.href + '&contentOnly=1&expandFolder=' + resource.identifier;
     const response = await new AjaxRequest(contentsUrl).get();
     const html = await response.resolve();
-    const contentContainer = document.querySelector<HTMLElement>('.element-browser-main-content .element-browser-body');
+    const contentContainer = document.querySelector<HTMLElement>('.element-browser-main-content .element-browser-body')!;
     contentContainer.innerHTML = html;
     const tree = document.querySelector('typo3-backend-component-filestorage-browser-tree');
     if (tree) {
@@ -106,7 +106,7 @@ class BrowseFiles {
     const selectedItems: ResourceInterface[] = [];
     items.forEach((checkbox) => {
       if (checkbox.checked) {
-        const element = checkbox.closest<HTMLInputElement>(FileListActionSelector.elementSelector);
+        const element = checkbox.closest<HTMLInputElement>(FileListActionSelector.elementSelector)!;
         const resource = FileListActionUtility.getResourceForElement(element);
         if (resource.type === 'file' && resource.uid) {
           selectedItems.unshift(resource);
@@ -125,7 +125,7 @@ class BrowseFiles {
 
     new RegularEvent('message', (event: MessageEvent): void => {
       if (!MessageUtility.verifyOrigin(event.origin)) {
-        throw 'Denied message sent by ' + event.origin;
+        throw new Error('Denied message sent by ' + event.origin);
       }
 
       if (event.data.actionName === 'typo3:foreignRelation:inserted') {

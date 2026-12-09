@@ -18,11 +18,11 @@ import FormEngine from '@typo3/backend/form-engine';
  * Handles the "Add record" field control that renders a new FormEngine instance
  */
 class AddRecord {
-  private controlElement: HTMLElement = null;
+  private controlElement: HTMLElement | null = null;
 
   constructor(controlElementId: string) {
     DocumentService.ready().then((): void => {
-      this.controlElement = document.querySelector<HTMLElement>(controlElementId);
+      this.controlElement = document.querySelector<HTMLElement>(controlElementId)!;
       this.controlElement.addEventListener('click', this.registerClickHandler);
     });
   }
@@ -33,7 +33,7 @@ class AddRecord {
   private readonly registerClickHandler = (e: Event): void => {
     e.preventDefault();
 
-    const href = this.controlElement.getAttribute('href');
+    const href = this.controlElement!.getAttribute('href') ?? '';
     const url = new URL(href, window.location.origin);
     const ownerUid = url.searchParams.get('P[uid]') || '';
     if (ownerUid.startsWith('NEW')) {

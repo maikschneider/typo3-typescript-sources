@@ -46,12 +46,12 @@ interface Labels {
 }
 
 abstract class SudoModeProperties extends LitElement {
-  @property({ type: String }) verifyActionUri: string;
-  @property({ type: String }) cancelUri: string;
-  @property({ type: Boolean }) isAjax: boolean;
-  @property({ type: Boolean, attribute: 'has-fatal-error' }) hasFatalError: boolean;
-  @property({ type: Boolean, attribute: 'allow-install-tool-password' }) allowInstallToolPassword: boolean;
-  @property({ type: Object }) labels: Labels;
+  @property({ type: String }) verifyActionUri: string = '';
+  @property({ type: String }) cancelUri: string = '';
+  @property({ type: Boolean }) isAjax: boolean = false;
+  @property({ type: Boolean, attribute: 'has-fatal-error' }) hasFatalError: boolean = false;
+  @property({ type: Boolean, attribute: 'allow-install-tool-password' }) allowInstallToolPassword: boolean = false;
+  @property({ type: Object }) labels!: Labels;
   public windowRef: Window | undefined;
 }
 
@@ -66,7 +66,7 @@ export const initiateSudoModeModal = async (properties: Omit<SudoModeProperties,
   topDocument.body.append(el);
   return new Promise<void>((resolve, reject) => {
     el.addEventListener('typo3:sudo-mode:verified', () => resolve());
-    el.addEventListener('typo3:sudo-mode:finished', () => reject());
+    el.addEventListener('typo3:sudo-mode:finished', () => reject(new Error('Sudo mode was closed without verification')));
   });
 };
 
@@ -145,8 +145,8 @@ export class SudoMode extends SudoModeProperties {
 @customElement('typo3-backend-security-sudo-mode-form')
 export class SudoModeForm extends SudoModeProperties {
   @state() useInstallToolPassword = false;
-  @state() errorMessage: string = null;
-  @query('#password') passwordElement: HTMLInputElement;
+  @state() errorMessage: string | null = null;
+  @query('#password') passwordElement!: HTMLInputElement;
 
   protected override createRenderRoot(): HTMLElement | ShadowRoot {
     return this;
@@ -189,7 +189,7 @@ export class SudoModeForm extends SudoModeProperties {
 
   protected override updated(changedProperties: PropertyValues): void {
     if (changedProperties.has('useInstallToolPassword')) {
-      this.closest('typo3-backend-modal').modalTitle = this.getModalTitle();
+      this.closest('typo3-backend-modal')!.modalTitle = this.getModalTitle();
     }
   }
 
@@ -214,7 +214,7 @@ export class SudoModeForm extends SudoModeProperties {
 
       const responseData: SudoModeResponse = await response.resolve('application/json');
       this.dispatchEvent(new Event('typo3:sudo-mode:verified'));
-      this.closest('typo3-backend-modal').hideModal();
+      this.closest('typo3-backend-modal')!.hideModal();
       if (!this.isAjax && responseData.redirect) {
         const { uri } = responseData.redirect;
         const windowRef = this.windowRef ?? window;

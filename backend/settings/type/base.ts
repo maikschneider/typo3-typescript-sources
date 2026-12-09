@@ -33,12 +33,12 @@ export abstract class BaseElement<
   T = string,
   OptionsType extends Record<string, unknown> = Record<string, unknown>
 > extends LitElement {
-  @property({ type: String }) key: string;
-  @property({ type: String }) formid: string;
+  @property({ type: String }) key: string = '';
+  @property({ type: String }) formid: string = '';
   @property({ type: Boolean }) readonly: boolean = false;
   @property({ type: Object }) enum: Record<string, string> | undefined;
   @property({ type: Boolean }) debug: boolean = false;
-  @property({ type: Object }) options: OptionsType;
+  @property({ type: Object }) options!: OptionsType;
 
   static readonly formAssociated = true;
 
@@ -177,7 +177,7 @@ export abstract class BaseElement<
     const options = ctor.getPropertyOptions('value');
     const converter = typeof options.converter === 'object' && typeof options.converter?.toAttribute === 'function' ?
       options.converter.toAttribute : defaultConverter.toAttribute;
-    return converter(value, options.type) as string;
+    return converter!(value, options.type) as string;
   }
 }
 

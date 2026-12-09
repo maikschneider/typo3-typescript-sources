@@ -35,9 +35,9 @@ export class ValuePicker extends HTMLElement {
   }
 
   public connectedCallback(): void {
-    this.linkedField = document.querySelector<HTMLInputElement|HTMLTextAreaElement>(this.getAttribute('linked-field'));
+    this.linkedField = document.querySelector(this.getAttribute('linked-field')!);
     this.linkedField?.addEventListener('change', this.linkedFieldOnChange);
-    this.initializeValuePicker(this.shadowRoot.querySelector('slot'));
+    this.initializeValuePicker(this.shadowRoot!.querySelector('slot')!);
   }
 
   public disconnectedCallback(): void {
@@ -47,8 +47,8 @@ export class ValuePicker extends HTMLElement {
 
   private initializeValuePicker(slot: HTMLSlotElement): void {
     const picker = (slot.assignedElements()[0] ?? null) as HTMLSelectElement|null;
-    if (picker !== null && picker.tagName.toLowerCase() !== 'select') {
-      throw new Error(`ValuePicker could not be initialized. Expected <select> child name, but found: ${picker}`);
+    if (picker !== null && picker.localName !== 'select') {
+      throw new Error(`ValuePicker could not be initialized. Expected <select> child name, but found: <${picker.localName}>`);
     }
     if (picker !== this.valuePicker) {
       this.valuePicker?.removeEventListener('change', this.onChange);
@@ -63,7 +63,7 @@ export class ValuePicker extends HTMLElement {
     if (this.linkedField === null || this.valuePicker === null || this.initialValueSet) {
       return;
     }
-    const formEngineInputField = (document.getElementsByName(this.linkedField.dataset.formengineInputName)[0] ?? null) as HTMLInputElement|HTMLTextAreaElement;
+    const formEngineInputField = (document.getElementsByName(this.linkedField.dataset.formengineInputName ?? '')[0] ?? null) as HTMLInputElement|HTMLTextAreaElement;
     if (formEngineInputField !== null) {
       this.selectValue(formEngineInputField.value);
       this.initialValueSet = true;
@@ -72,24 +72,24 @@ export class ValuePicker extends HTMLElement {
 
   private readonly onChange = () => {
     this.setValue();
-    this.valuePicker.blur();
+    this.valuePicker!.blur();
   };
 
   private readonly linkedFieldOnChange = () => {
     if (this.valuePicker === null) {
       return;
     }
-    this.selectValue(this.linkedField.value);
+    this.selectValue(this.linkedField!.value);
   };
 
   private selectValue (value: string): void {
-    this.valuePicker.selectedIndex = Array.from(this.valuePicker.options).findIndex((option): boolean => option.value === value);
+    this.valuePicker!.selectedIndex = Array.from(this.valuePicker!.options).findIndex((option): boolean => option.value === value);
   }
 
   private setValue (): void {
-    const selectedValue = this.valuePicker.options[this.valuePicker.selectedIndex].value;
-    this.linkedField.value = selectedValue;
-    this.linkedField.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+    const selectedValue = this.valuePicker!.options[this.valuePicker!.selectedIndex].value;
+    this.linkedField!.value = selectedValue;
+    this.linkedField!.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
   }
 }
 

@@ -236,10 +236,7 @@ export function assert(test: boolean|(() => boolean), message: string, messageCo
     if (messageCode) {
       message = message + ' (' + messageCode + ')';
     }
-    if ('undefined' !== typeof Error) {
-      throw new Error(message);
-    }
-    throw message;
+    throw new Error(message);
   }
 }
 
@@ -281,10 +278,10 @@ export class Utility {
    * @throws 1475663210
    */
   public buildPropertyPath(
-    propertyPath: string,
-    collectionElementIdentifier: string,
-    collectionName: string,
-    formElement: FormElement,
+    propertyPath: string | undefined,
+    collectionElementIdentifier: string | undefined,
+    collectionName: string | undefined,
+    formElement: FormElement | undefined,
     allowEmptyReturnValue?: boolean
   ): string {
     let newPropertyPath = '';
@@ -293,7 +290,7 @@ export class Utility {
     if (this.isNonEmptyString(collectionElementIdentifier) || this.isNonEmptyString(collectionName)) {
       assert(this.isNonEmptyString(collectionElementIdentifier), 'Invalid parameter "collectionElementIdentifier"', 1475412569);
       assert(this.isNonEmptyString(collectionName), 'Invalid parameter "collectionName"', 1475412570);
-      newPropertyPath = collectionName + '.' + repository.getIndexFromPropertyCollectionElementByIdentifier(collectionElementIdentifier, collectionName, formElement);
+      newPropertyPath = collectionName + '.' + repository.getIndexFromPropertyCollectionElementByIdentifier(collectionElementIdentifier!, collectionName!, formElement!);
     } else {
       newPropertyPath = '';
     }
@@ -303,7 +300,7 @@ export class Utility {
       if (this.isNonEmptyString(newPropertyPath)) {
         newPropertyPath = newPropertyPath + '.' + propertyPath;
       } else {
-        newPropertyPath = propertyPath;
+        newPropertyPath = propertyPath!;
       }
     }
 
@@ -359,8 +356,8 @@ export class PropertyValidationService {
     formElement: FormElement,
     validators: ValidatorsConfig,
     propertyPath: string,
-    collectionElementIdentifier: string,
-    collectionName: string,
+    collectionElementIdentifier: string | undefined,
+    collectionName: string | undefined,
     configuration: PropertyValidatorConfiguration
   ): void {
     assert(Array.isArray(validators), 'Invalid parameter "validators"', 1475661026);
@@ -370,7 +367,7 @@ export class PropertyValidationService {
     const formElementIdentifierPath = formElement.get('__identifierPath');
     propertyPath = utility.buildPropertyPath(propertyPath, collectionElementIdentifier, collectionName, formElement);
 
-    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators');
+    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators')!;
     if (utility.isUndefinedOrNull(propertyValidationServiceRegisteredValidators[formElementIdentifierPath])) {
       propertyValidationServiceRegisteredValidators[formElementIdentifierPath] = {};
     }
@@ -402,7 +399,7 @@ export class PropertyValidationService {
     const formElementIdentifierPath = formElement.get('__identifierPath');
 
     const registeredValidators: {[key: string]: {validators: ValidatorsConfig, configuration: PropertyValidatorConfiguration}} = {};
-    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators');
+    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators')!;
     if (formElementIdentifierPath in propertyValidationServiceRegisteredValidators) {
       for (const registeredPropertyPath of Object.keys(propertyValidationServiceRegisteredValidators[formElementIdentifierPath] || {})) {
         if (registeredPropertyPath.indexOf(propertyPath) > -1) {
@@ -422,7 +419,7 @@ export class PropertyValidationService {
     assert(typeof formElement === 'object' && formElement !== null && !Array.isArray(formElement), 'Invalid parameter "formElement"', 1475668189);
 
     const registeredValidators: Record<string, {[key: string]: {validators: ValidatorsConfig, configuration: PropertyValidatorConfiguration}}> = {};
-    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators');
+    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators')!;
     for (const formElementIdentifierPath of Object.keys(propertyValidationServiceRegisteredValidators || {})) {
       if (
         formElementIdentifierPath === formElement.get('__identifierPath')
@@ -463,7 +460,7 @@ export class PropertyValidationService {
     const formElementIdentifierPath = formElement.get('__identifierPath');
 
     const validationResults: ValidationResults = [];
-    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators');
+    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators')!;
     configuration = {
       propertyValidatorsMode: 'AND'
     };
@@ -482,7 +479,7 @@ export class PropertyValidationService {
         const validationResult = this.validators[validatorIdentifier](formElement, propertyPath);
 
         if (utility.isNonEmptyString(validationResult)) {
-          validationResults.push(validationResult);
+          validationResults.push(validationResult!);
         }
       }
     }
@@ -506,7 +503,7 @@ export class PropertyValidationService {
 
     const formElementIdentifierPath = formElement.get('__identifierPath');
     const validationResults: ValidationResultsWithPath = [];
-    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators');
+    const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators')!;
     if (!utility.isUndefinedOrNull(propertyValidationServiceRegisteredValidators[formElementIdentifierPath])) {
       for (const registeredPropertyPath of Object.keys(propertyValidationServiceRegisteredValidators[formElementIdentifierPath])) {
         validationResults.push({
@@ -584,37 +581,37 @@ export class PropertyValidationService {
     const formElementTypeDefinition = repository.getFormEditorDefinition('formElements', formElement.get('type'));
 
     if (!utility.isUndefinedOrNull(formElementTypeDefinition.propertyCollections)) {
-      for (const collectionName of Object.keys(formElementTypeDefinition.propertyCollections)) {
+      for (const collectionName of Object.keys(formElementTypeDefinition.propertyCollections!)) {
         if (
-          !Array.isArray(formElementTypeDefinition.propertyCollections[collectionName])
+          !Array.isArray(formElementTypeDefinition.propertyCollections![collectionName])
         ) {
           continue;
         }
-        for (let i = 0, len1 = formElementTypeDefinition.propertyCollections[collectionName].length; i < len1; ++i) {
+        for (let i = 0, len1 = formElementTypeDefinition.propertyCollections![collectionName].length; i < len1; ++i) {
           if (
-            !Array.isArray(formElementTypeDefinition.propertyCollections[collectionName][i].editors)
-            || repository.getIndexFromPropertyCollectionElementByIdentifier(formElementTypeDefinition.propertyCollections[collectionName][i].identifier, collectionName, formElement) === -1
+            !Array.isArray(formElementTypeDefinition.propertyCollections![collectionName][i].editors)
+            || repository.getIndexFromPropertyCollectionElementByIdentifier(formElementTypeDefinition.propertyCollections![collectionName][i].identifier, collectionName, formElement) === -1
           ) {
             continue;
           }
-          for (let j = 0, len2 = formElementTypeDefinition.propertyCollections[collectionName][i].editors.length; j < len2; ++j) {
-            if (!Array.isArray(formElementTypeDefinition.propertyCollections[collectionName][i].editors[j].propertyValidators)) {
+          for (let j = 0, len2 = formElementTypeDefinition.propertyCollections![collectionName][i].editors.length; j < len2; ++j) {
+            if (!Array.isArray(formElementTypeDefinition.propertyCollections![collectionName][i].editors[j].propertyValidators)) {
               continue;
             }
             const propertyValidatorConfiguration: PropertyValidatorConfiguration = {
               propertyValidatorsMode: 'AND'
             };
             if (
-              !utility.isUndefinedOrNull(formElementTypeDefinition.propertyCollections[collectionName][i].editors[j].propertyValidatorsMode)
-              && formElementTypeDefinition.propertyCollections[collectionName][i].editors[j].propertyValidatorsMode === 'OR'
+              !utility.isUndefinedOrNull(formElementTypeDefinition.propertyCollections![collectionName][i].editors[j].propertyValidatorsMode)
+              && formElementTypeDefinition.propertyCollections![collectionName][i].editors[j].propertyValidatorsMode === 'OR'
             ) {
               propertyValidatorConfiguration.propertyValidatorsMode = 'OR';
             }
             this.addValidatorIdentifiersToFormElementProperty(
               formElement,
-              formElementTypeDefinition.propertyCollections[collectionName][i].editors[j].propertyValidators,
-              formElementTypeDefinition.propertyCollections[collectionName][i].editors[j].propertyPath,
-              formElementTypeDefinition.propertyCollections[collectionName][i].identifier,
+              formElementTypeDefinition.propertyCollections![collectionName][i].editors[j].propertyValidators!,
+              formElementTypeDefinition.propertyCollections![collectionName][i].editors[j].propertyPath!,
+              formElementTypeDefinition.propertyCollections![collectionName][i].identifier,
               collectionName,
               propertyValidatorConfiguration
             );
@@ -649,7 +646,7 @@ export class PublisherSubscriber {
 
     const topicFunctions = this.topics[topic];
     for (const entry of topicFunctions) {
-      entry.func(topic, args);
+      entry.func(topic, args!);
     }
   }
 
@@ -758,7 +755,7 @@ export class Model<D extends object, T extends ModelData<D>> {
   /**
    * @throws 1475361755
    */
-  public get(key: string): any | undefined {
+  public get(key: string): any {
     let firstPartOfPath: string;
     let obj: Record<string, unknown>;
     assert(utility.isNonEmptyString(key), 'Invalid parameter "key"', 1475361755);
@@ -838,7 +835,8 @@ export class Model<D extends object, T extends ModelData<D>> {
    * @publish mixed
    */
   public unset(key: string, disablePublishersOnSet?: boolean): void {
-    let parentPropertyData, parentPropertyPath, propertyToRemove;
+    let parentPropertyData, parentPropertyPath;
+    let propertyToRemove: string | undefined;
     assert(utility.isNonEmptyString(key), 'Invalid parameter "key"', 1489321637);
     disablePublishersOnSet = !!disablePublishersOnSet;
 
@@ -850,7 +848,7 @@ export class Model<D extends object, T extends ModelData<D>> {
       parentPropertyPath = parentPropertyPath.join('.');
       parentPropertyData = this.get(parentPropertyPath);
       if (typeof parentPropertyData !== 'undefined') {
-        delete parentPropertyData[propertyToRemove];
+        delete (parentPropertyData as Record<string, unknown>)[propertyToRemove!];
       }
     } else {
       assert(false, 'remove toplevel properties is not supported', 1489319753);
@@ -908,7 +906,7 @@ export class Model<D extends object, T extends ModelData<D>> {
     const { renderables, __parentRenderable, ...restObjectData } = objectData;
     const childFormElements = renderables || null;
 
-    let parentRenderable: string = null;
+    let parentRenderable: string | null = null;
     if (!utility.isUndefinedOrNull(__parentRenderable)) {
       parentRenderable = __parentRenderable.getObjectData().__identifierPath + ' (filtered)';
     }
@@ -934,8 +932,8 @@ export class Model<D extends object, T extends ModelData<D>> {
   public clone(): Model<D, T> {
     const objectData = this.getObjectData();
     const childFormElements = objectData.renderables || null;
-    delete objectData.renderables;
-    delete objectData.__parentRenderable;
+    delete (objectData as Partial<typeof objectData>).renderables;
+    delete (objectData as Partial<typeof objectData>).__parentRenderable;
     objectData.renderables = (childFormElements) ? true : null;
 
     const newModel = new Model<D, T>();
@@ -968,7 +966,7 @@ function createModel<D extends object, T extends ModelData<D>>(modelExtension: T
 
 export class Repository {
 
-  public formEditorDefinitions: FormEditorDefinitions;
+  public formEditorDefinitions!: FormEditorDefinitions;
 
   /**
    * @throws 1475364394
@@ -1008,7 +1006,7 @@ export class Repository {
   }
 
   public getRootFormElement(): RootFormElement {
-    return getApplicationStateStack().getCurrentState('formDefinition');
+    return getApplicationStateStack().getCurrentState('formDefinition')!;
   }
 
   /**
@@ -1045,7 +1043,7 @@ export class Repository {
       referenceFormElement.get('renderables').push(formElement);
     } else {
       // referenceFormElement == root form element
-      if (referenceFormElement.get('__identifierPath') === getApplicationStateStack().getCurrentState('formDefinition').get('__identifierPath')) {
+      if (referenceFormElement.get('__identifierPath') === getApplicationStateStack().getCurrentState('formDefinition')!.get('__identifierPath')) {
         referenceFormElementElements = referenceFormElement.get('renderables');
         // referenceFormElement = last page
         referenceFormElement = referenceFormElementElements[referenceFormElementElements.length - 1];
@@ -1087,8 +1085,8 @@ export class Repository {
 
           propertyValidationService.addValidatorIdentifiersToFormElementProperty(
             formElement,
-            formElementTypeDefinition.editors[i].propertyValidators,
-            formElementTypeDefinition.editors[i].propertyPath,
+            formElementTypeDefinition.editors[i].propertyValidators!,
+            formElementTypeDefinition.editors[i].propertyPath!,
             undefined,
             undefined,
             propertyValidatorConfiguration
@@ -1164,7 +1162,7 @@ export class Repository {
       const oldIdentifierPath = formElement.get('__identifierPath');
       const newIdentifierPath = pathPrefix + '/' + formElement.get('identifier');
 
-      const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators');
+      const propertyValidationServiceRegisteredValidators = getApplicationStateStack().getCurrentState('propertyValidationServiceRegisteredValidators')!;
       if (!utility.isUndefinedOrNull(propertyValidationServiceRegisteredValidators[oldIdentifierPath])) {
         propertyValidationServiceRegisteredValidators[newIdentifierPath] = propertyValidationServiceRegisteredValidators[oldIdentifierPath];
         delete propertyValidationServiceRegisteredValidators[oldIdentifierPath];
@@ -1189,7 +1187,7 @@ export class Repository {
       // formElementToMove == Page / SummaryPage
       assert(!formElementToMoveTypeDefinition._isTopLevelFormElement, 'This move is not allowed', 1476993731);
       // referenceFormElement != Page / Fieldset / GridRow
-      assert(referenceFormElementTypeDefinition._isCompositeFormElement, 'This move is not allowed', 1476993732);
+      assert(referenceFormElementTypeDefinition._isCompositeFormElement!, 'This move is not allowed', 1476993732);
 
       formElementToMove.set('__parentRenderable', referenceFormElement, disablePublishersOnSet);
       reSetIdentifierPath(formElementToMove, referenceFormElement.get('__identifierPath'));
@@ -1267,8 +1265,8 @@ export class Repository {
 
     if (formElementTypeDefinition._isTopLevelFormElement && formElementTypeDefinition._isCompositeFormElement) {
       enclosingCompositeFormElementWhichIsOnTopLevel = formElement;
-    } else if (formElement.get('__identifierPath') === getApplicationStateStack().getCurrentState('formDefinition').get('__identifierPath')) {
-      enclosingCompositeFormElementWhichIsOnTopLevel = getApplicationStateStack().getCurrentState('formDefinition').get('renderables')[0];
+    } else if (formElement.get('__identifierPath') === getApplicationStateStack().getCurrentState('formDefinition')!.get('__identifierPath')) {
+      enclosingCompositeFormElementWhichIsOnTopLevel = getApplicationStateStack().getCurrentState('formDefinition')!.get('renderables')[0];
     } else {
       enclosingCompositeFormElementWhichIsOnTopLevel = this.findEnclosingCompositeFormElementWhichIsOnTopLevel(formElement);
     }
@@ -1368,7 +1366,7 @@ export class Repository {
    * @throws 1475364966
    */
   public isFormElementIdentifierUsed(identifier: string): boolean {
-    let identifierFound: boolean;
+    let identifierFound = false;
     assert(utility.isNonEmptyString(identifier), 'Invalid parameter "identifier"', 1475364966);
 
     const checkIdentifier = (formElement: FormElement): void => {
@@ -1391,7 +1389,7 @@ export class Repository {
       }
     };
 
-    checkIdentifier(getApplicationStateStack().getCurrentState('formDefinition'));
+    checkIdentifier(getApplicationStateStack().getCurrentState('formDefinition')!);
     return identifierFound;
   }
 
@@ -1421,7 +1419,7 @@ export class Repository {
 
     assert(utility.isNonEmptyString(identifierPath), 'Invalid parameter "identifierPath"', 1475373677);
 
-    let formElement: FormElement = getApplicationStateStack().getCurrentState('formDefinition');
+    let formElement: FormElement = getApplicationStateStack().getCurrentState('formDefinition')!;
     const pathParts = identifierPath.split('/');
     const pathPartsLength = pathParts.length;
 
@@ -1513,7 +1511,7 @@ export class Repository {
     collectionElementToAdd: CollectionEntry,
     collectionName: string,
     formElement: FormElement,
-    referenceCollectionElementIdentifier: string,
+    referenceCollectionElementIdentifier: string | undefined,
     disablePublishersOnSet?: boolean
   ): FormElement {
     let collection, newCollectionElementIndex;
@@ -1535,7 +1533,7 @@ export class Repository {
     if (utility.isUndefinedOrNull(referenceCollectionElementIdentifier)) {
       newCollectionElementIndex = 0;
     } else {
-      newCollectionElementIndex = this.getIndexFromPropertyCollectionElementByIdentifier(referenceCollectionElementIdentifier, collectionName, formElement) + 1;
+      newCollectionElementIndex = this.getIndexFromPropertyCollectionElementByIdentifier(referenceCollectionElementIdentifier!, collectionName, formElement) + 1;
       assert(-1 < newCollectionElementIndex, 'Could not find collection element ' + referenceCollectionElementIdentifier + ' within collection ' + collectionName, 1477413154);
     }
 
@@ -1597,7 +1595,7 @@ export class Repository {
   public movePropertyCollectionElement(
     collectionElementToMoveIdentifier: string,
     position: string,
-    referenceCollectionElementIdentifier: string,
+    referenceCollectionElementIdentifier: string | undefined,
     collectionName: string,
     formElement: FormElement,
     disablePublishersOnSet: boolean
@@ -1616,7 +1614,7 @@ export class Repository {
 
     this.removePropertyCollectionElementByIdentifier(formElement, collectionElementToMoveIdentifier, collectionName);
 
-    const referenceCollectionElementIndex = this.getIndexFromPropertyCollectionElementByIdentifier(referenceCollectionElementIdentifier, collectionName, formElement);
+    const referenceCollectionElementIndex = this.getIndexFromPropertyCollectionElementByIdentifier(referenceCollectionElementIdentifier!, collectionName, formElement);
     assert(-1 < referenceCollectionElementIndex, 'Could not find collection element ' + referenceCollectionElementIdentifier + ' within collection ' + collectionName, 1477404489);
 
     if ('before' === position) {
@@ -1628,7 +1626,7 @@ export class Repository {
       }
     }
 
-    this.addPropertyCollectionElement(collectionElementToMove, collectionName, formElement, referenceCollectionElementIdentifier, disablePublishersOnSet);
+    this.addPropertyCollectionElement(collectionElementToMove!, collectionName, formElement, referenceCollectionElementIdentifier, disablePublishersOnSet);
   }
 }
 
@@ -1642,8 +1640,8 @@ export class Factory {
    */
   public createFormElement(
     configuration: FormElementDefinition,
-    identifierPathPrefix: string,
-    parentFormElement: FormElement,
+    identifierPathPrefix: string | undefined,
+    parentFormElement: FormElement | undefined,
     registerPropertyValidators: boolean,
     disablePublishersOnSet?: boolean
   ): FormElement {
@@ -1682,7 +1680,7 @@ export class Factory {
     identifierPathPrefix = identifierPathPrefix || '';
     const identifierPath = (identifierPathPrefix === '') ? configuration.identifier : identifierPathPrefix + '/' + configuration.identifier;
 
-    const concreteConfiguration: FormElementModelData = {
+    const concreteConfiguration = {
       ...<FormElementDefinition>predefinedDefaults,
       ...configuration,
       ...{
@@ -1692,7 +1690,7 @@ export class Factory {
       }
     };
 
-    const formElement: FormElement = createModel(concreteConfiguration);
+    const formElement: FormElement = createModel(concreteConfiguration as unknown as FormElementModelData);
 
     formElement.set('__parentRenderable', parentFormElement || null, disablePublishersOnSet);
 
@@ -1748,8 +1746,8 @@ export class Factory {
 
           propertyValidationService.addValidatorIdentifiersToFormElementProperty(
             formElement,
-            formElementTypeDefinition.editors[i].propertyValidators,
-            formElementTypeDefinition.editors[i].propertyPath,
+            formElementTypeDefinition.editors[i].propertyValidators!,
+            formElementTypeDefinition.editors[i].propertyPath!,
             undefined,
             undefined,
             propertyValidatorConfiguration
@@ -1797,8 +1795,8 @@ export class Factory {
 
 export class DataBackend {
   private endpoints: Endpoints = {};
-  private prototypeName: string = null;
-  private persistenceIdentifier: string = null;
+  private prototypeName: string | null = null;
+  private persistenceIdentifier: string | null = null;
 
   /**
    * @throws 1475377488
@@ -1836,16 +1834,16 @@ export class DataBackend {
       runningAjaxRequests.saveForm.abort();
     }
 
-    const request = new AjaxRequest(this.endpoints.saveForm);
+    const request = new AjaxRequest(this.endpoints.saveForm!);
     runningAjaxRequests.saveForm = request;
     request.post({
       formPersistenceIdentifier: this.persistenceIdentifier,
-      formDefinition: JSON.stringify(utility.convertToSimpleObject(getApplicationStateStack().getCurrentState('formDefinition')))
+      formDefinition: JSON.stringify(utility.convertToSimpleObject(getApplicationStateStack().getCurrentState('formDefinition')!))
     }).then(async (response: AjaxResponse): Promise<void> => {
       if (runningAjaxRequests.saveForm !== request) {
         return;
       }
-      runningAjaxRequests.saveForm = null;
+      runningAjaxRequests.saveForm = null!;
       const data = await response.resolve();
       if (data.status === 'success') {
         publisherSubscriber.publish('core/ajax/saveFormDefinition/success', [data]);
@@ -1875,10 +1873,10 @@ export class DataBackend {
       runningAjaxRequests.renderFormDefinitionPage.abort();
     }
 
-    const request = new AjaxRequest(this.endpoints.formPageRenderer);
+    const request = new AjaxRequest(this.endpoints.formPageRenderer!);
     runningAjaxRequests.renderFormDefinitionPage = request;
     request.post({
-      formDefinition: JSON.stringify(utility.convertToSimpleObject(getApplicationStateStack().getCurrentState('formDefinition'))),
+      formDefinition: JSON.stringify(utility.convertToSimpleObject(getApplicationStateStack().getCurrentState('formDefinition')!)),
       pageIndex: pageIndex,
       prototypeName: this.prototypeName,
       formPersistenceIdentifier: this.persistenceIdentifier
@@ -1886,7 +1884,7 @@ export class DataBackend {
       if (runningAjaxRequests.renderFormDefinitionPage !== request) {
         return;
       }
-      runningAjaxRequests.renderFormDefinitionPage = null;
+      runningAjaxRequests.renderFormDefinitionPage = null!;
       const data = await response.resolve();
       publisherSubscriber.publish('core/ajax/renderFormDefinitionPage/success', [data, pageIndex]);
     }).catch(async (error: unknown): Promise<void> => {
@@ -1953,7 +1951,7 @@ export class ApplicationStateStack {
       publisherSubscriber.publish(
         'core/applicationState/add',
         [
-          this.getCurrentState<undefined>(),
+          this.getCurrentState<undefined>()!,
           this.getCurrentStackPointer(),
           this.getCurrentStackSize()
         ]
@@ -2123,8 +2121,8 @@ declare global {
     ],
     'core/formElement/somePropertyChanged': readonly [
       propertyPath: string,
-      value?: unknown | undefined,
-      oldValue?: unknown | undefined,
+      value?: unknown,
+      oldValue?: unknown,
       formElementIdentifierPath?: string,
     ];
   }

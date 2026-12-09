@@ -75,7 +75,7 @@ class Recycler {
   private getProgress(): ProgressBarElement {
     if (!this.progressBar || !this.progressBar.isConnected) {
       this.progressBar = document.createElement('typo3-backend-progress-bar');
-      document.querySelector(Identifiers.recyclerTable).prepend(this.progressBar);
+      document.querySelector(Identifiers.recyclerTable)?.prepend(this.progressBar);
     }
     return this.progressBar;
   }
@@ -87,7 +87,7 @@ class Recycler {
     new RegularEvent('submit', (event: SubmitEvent) => {
       event.preventDefault();
 
-      const searchTextField = document.querySelector<HTMLInputElement>(Identifiers.searchText);
+      const searchTextField = document.querySelector<HTMLInputElement>(Identifiers.searchText)!;
       if (searchTextField.value !== '') {
         this.loadDeletedElements();
       }
@@ -95,7 +95,7 @@ class Recycler {
 
     // changing the search field
     new RegularEvent('input', (event: Event, target: HTMLInputElement) => {
-      const searchSubmitButton = document.querySelector<HTMLButtonElement>(Identifiers.searchSubmitBtn);
+      const searchSubmitButton = document.querySelector<HTMLButtonElement>(Identifiers.searchSubmitBtn)!;
 
       if (target.value !== '') {
         searchSubmitButton.disabled = false;
@@ -133,7 +133,7 @@ class Recycler {
 
     new RegularEvent('search', (_event: Event, target: HTMLInputElement) => {
       if (target.value === '') {
-        const searchSubmitButton = document.querySelector<HTMLButtonElement>(Identifiers.searchSubmitBtn);
+        const searchSubmitButton = document.querySelector<HTMLButtonElement>(Identifiers.searchSubmitBtn)!;
         searchSubmitButton.disabled = true;
         this.loadDeletedElements();
       }
@@ -158,7 +158,7 @@ class Recycler {
           this.paging.currentPage++;
         }
       } else if (paginator.dataset.action === 'page') {
-        this.paging.currentPage = parseInt(paginator.querySelector('span').textContent, 10);
+        this.paging.currentPage = parseInt(paginator.querySelector('span')?.textContent ?? '0', 10);
       }
 
       this.loadDeletedElements();
@@ -185,7 +185,7 @@ class Recycler {
    */
   private handleCheckboxStateChanged(event: Event): void {
     const checkbox = event.target as HTMLInputElement;
-    const tableRow = checkbox.closest('tr');
+    const tableRow = checkbox.closest('tr')!;
     const table = tableRow.dataset.table;
     const uid = tableRow.dataset.uid;
     const record = table + ':' + uid;
@@ -200,14 +200,14 @@ class Recycler {
     }
 
     if (this.markedRecordsForMassAction.length > 0) {
-      const massUndo = document.querySelector<HTMLButtonElement>(Identifiers.massUndo);
+      const massUndo = document.querySelector<HTMLButtonElement>(Identifiers.massUndo)!;
 
-      massUndo.querySelector('span.text')
+      massUndo.querySelector('span.text')!
         .textContent = labels.get('button.undoselected', { '0': this.markedRecordsForMassAction.length.toString(10) });
 
       if (!TYPO3.settings.Recycler.deleteDisable) {
-        const massDelete = document.querySelector<HTMLButtonElement>(Identifiers.massDelete);
-        massDelete.querySelector('span.text')
+        const massDelete = document.querySelector<HTMLButtonElement>(Identifiers.massDelete)!;
+        massDelete.querySelector('span.text')!
           .textContent = labels.get('button.deleteselected', { '0': this.markedRecordsForMassAction.length.toString(10) });
       }
     } else {
@@ -219,14 +219,14 @@ class Recycler {
    * Resets the mass action state
    */
   private resetMassActionButtons(): void {
-    const massUndo = document.querySelector<HTMLButtonElement>(Identifiers.massUndo);
+    const massUndo = document.querySelector<HTMLButtonElement>(Identifiers.massUndo)!;
 
     this.markedRecordsForMassAction = [];
-    massUndo.querySelector('span.text').textContent = labels.get('button.undo');
+    massUndo.querySelector('span.text')!.textContent = labels.get('button.undo');
 
     if (!TYPO3.settings.Recycler.deleteDisable) {
-      const massDelete = document.querySelector<HTMLButtonElement>(Identifiers.massDelete);
-      massDelete.querySelector('span.text').textContent = labels.get('button.delete');
+      const massDelete = document.querySelector<HTMLButtonElement>(Identifiers.massDelete)!;
+      massDelete.querySelector('span.text')!.textContent = labels.get('button.delete');
     }
 
     document.dispatchEvent(new CustomEvent('multiRecordSelection:actions:hide'));
@@ -236,8 +236,8 @@ class Recycler {
    * Loads all tables which contain deleted records.
    */
   private async loadAvailableTables(): Promise<AjaxResponse> {
-    const tableSelector = document.querySelector<HTMLSelectElement>(Identifiers.tableSelector);
-    const depthSelector = document.querySelector<HTMLSelectElement>(Identifiers.depthSelector);
+    const tableSelector = document.querySelector<HTMLSelectElement>(Identifiers.tableSelector)!;
+    const depthSelector = document.querySelector<HTMLSelectElement>(Identifiers.depthSelector)!;
     const currentTableSelection = tableSelector.options.length > 0 ? tableSelector.value : TYPO3.settings.Recycler.tableSelection;
 
     this.getProgress().start();
@@ -289,9 +289,9 @@ class Recycler {
     // from re-rendering the table while the user interacts with it.
     this.currentDeletedElementsRequest?.abort();
 
-    const depthSelector = document.querySelector<HTMLSelectElement>(Identifiers.depthSelector);
-    const tableSelector = document.querySelector<HTMLSelectElement>(Identifiers.tableSelector);
-    const searchTextField = document.querySelector<HTMLInputElement>(Identifiers.searchText);
+    const depthSelector = document.querySelector<HTMLSelectElement>(Identifiers.depthSelector)!;
+    const tableSelector = document.querySelector<HTMLSelectElement>(Identifiers.tableSelector)!;
+    const searchTextField = document.querySelector<HTMLInputElement>(Identifiers.searchText)!;
 
     this.getProgress().start();
     this.resetMassActionButtons();
@@ -310,6 +310,9 @@ class Recycler {
       tableSelection: tableSelector.value,
     }).get().then(async (response: AjaxResponse): Promise<AjaxResponse> => {
       const tableWrapper = document.querySelector(Identifiers.recyclerTable);
+      if (tableWrapper === null || tableWrapper.parentElement === null) {
+        return response;
+      }
       const tableBody = tableWrapper.querySelector('tbody');
       const data = await response.resolve();
 
@@ -324,7 +327,7 @@ class Recycler {
         }
       } else {
         tableWrapper.parentElement.querySelector('#no-recycler-records')?.remove();
-        tableBody.innerHTML = data.rows;
+        tableBody!.innerHTML = data.rows;
       }
       tableWrapper.toggleAttribute('hidden', data.totalItems === 0);
       this.buildPaginator(data.totalItems);
@@ -349,7 +352,7 @@ class Recycler {
 
     const target = currentTarget ? currentTarget : event.target as HTMLElement;
     const tableRow = target.closest('tr');
-    const isMassDelete = tableRow === null || tableRow.parentElement.tagName !== 'TBODY'; // deleteRecord() was invoked by the mass delete button
+    const isMassDelete = tableRow === null || tableRow.parentElement?.tagName !== 'TBODY'; // deleteRecord() was invoked by the mass delete button
     let records: Array<string>;
     let message: string;
 
@@ -361,7 +364,7 @@ class Recycler {
       const table = tableRow.dataset.table;
       const recordTitle = tableRow.dataset.recordtitle;
       records = [table + ':' + uid];
-      const parameters = { '0': recordTitle, '1': '[' + records[0] + ']' } as const;
+      const parameters = { '0': recordTitle ?? '', '1': '[' + records[0] + ']' } as const;
       message = table === 'pages'
         ? labels.get('modal.deletepage.text', parameters)
         : labels.get('modal.deletecontent.text', parameters);
@@ -393,7 +396,7 @@ class Recycler {
   private undoRecord(event: Event, currentTarget: HTMLElement): void {
     const target = currentTarget ? currentTarget : event.target as HTMLElement;
     const tableRow = target.closest('tr');
-    const isMassUndo = tableRow === null || tableRow.parentElement.tagName !== 'TBODY'; // undoRecord() was invoked by the mass delete button
+    const isMassUndo = tableRow === null || tableRow.parentElement?.tagName !== 'TBODY'; // undoRecord() was invoked by the mass delete button
     let records: Array<string>;
     let messageText: string;
     let recoverPages: boolean;
@@ -409,7 +412,7 @@ class Recycler {
 
       records = [table + ':' + uid];
       recoverPages = table === 'pages';
-      const parameters = { '0': recordTitle, '1': '[' + records[0] + ']' } as const;
+      const parameters = { '0': recordTitle ?? '', '1': '[' + records[0] + ']' } as const;
       messageText = recoverPages
         ? labels.get('modal.undopage.text', parameters)
         : labels.get('modal.undocontent.text', parameters);
@@ -419,7 +422,7 @@ class Recycler {
       }
     }
 
-    let message: Element = null;
+    let message: Element | null = null;
     if (recoverPages) {
       const wrapper = document.createElement('div');
 
@@ -477,7 +480,7 @@ class Recycler {
     });
   }
 
-  private async callAjaxAction(action: string, records: RecordToDelete[], isMassAction: boolean, recursive: boolean = false): Promise<AjaxResponse>|null {
+  private async callAjaxAction(action: string, records: RecordToDelete[], isMassAction: boolean, recursive: boolean = false): Promise<AjaxResponse | null> {
     let ajaxUrl: string;
     const data: { records: RecordToDelete[], recursive?: number } = {
       records: records,
@@ -526,6 +529,9 @@ class Recycler {
    */
   private buildPaginator(totalItems: number): void {
     const paginator = document.querySelector(Identifiers.paginator);
+    if (paginator === null) {
+      return;
+    }
 
     if (totalItems === 0) {
       paginator.replaceChildren();

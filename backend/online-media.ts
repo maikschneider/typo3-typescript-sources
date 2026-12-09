@@ -90,7 +90,7 @@ class OnlineMedia {
     const onlineMediaForm = document.createElement('typo3-backend-formengine-online-media-form');
     onlineMediaForm.placeholder = placeholder;
     onlineMediaForm.setAttribute('help-text', allowedHelpText);
-    onlineMediaForm.setAttribute('extensions', trigger.dataset.onlineMediaAllowed);
+    onlineMediaForm.setAttribute('extensions', trigger.dataset.onlineMediaAllowed ?? '');
 
     Modal.advanced({
       type: Types.default,
@@ -98,7 +98,7 @@ class OnlineMedia {
       content: onlineMediaForm,
       severity: Severity.notice,
       callback: (modalElement: ModalElement): void => {
-        modalElement.querySelector('typo3-backend-formengine-online-media-form').addEventListener('typo3:formengine:online-media-added', (e: CustomEvent): void => {
+        modalElement.querySelector('typo3-backend-formengine-online-media-form')!.addEventListener('typo3:formengine:online-media-added', (e: CustomEvent): void => {
           this.addOnlineMedia(trigger, modalElement, e.detail['online-media-url']);
         });
       },

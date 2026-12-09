@@ -25,11 +25,11 @@ enum RunningType {
  * the end date and frequency fields if the running type is not set to "recurring" (value 2)
  */
 class TimingOptions extends HTMLElement {
-  private fieldPrefix: string;
+  private fieldPrefix!: string;
 
   public async connectedCallback(): Promise<void> {
     await FormEngine.ready();
-    this.fieldPrefix = this.getAttribute('fieldPrefix');
+    this.fieldPrefix = this.getAttribute('fieldPrefix') ?? '';
     this.registerEventHandler();
   }
 
@@ -42,14 +42,17 @@ class TimingOptions extends HTMLElement {
   }
 
   private toggleRunningType(): void {
-    const selectedElement = this.querySelector<HTMLInputElement>(selector`input[name='${this.fieldPrefix}[runningType]']:checked`);
+    const selectedElement = this.querySelector<HTMLInputElement>(selector`input[name='${this.fieldPrefix}[runningType]']:checked`)!;
     const runningType = selectedElement.value;
 
     this.querySelectorAll<HTMLElement>('.t3js-timing-options-end, .t3js-timing-options-parallel, .t3js-timing-options-frequency').forEach((el) => {
       el.style.display = runningType === RunningType.recurring ? 'block' : 'none';
 
       if (el.classList.contains('t3js-timing-options-frequency')) {
-        const input: HTMLInputElement = el.querySelector('input[data-formengine-validation-rules]');
+        const input = el.querySelector<HTMLInputElement>('input[data-formengine-validation-rules]');
+        if (input === null) {
+          return;
+        }
         let validationRulesToggleCondition;
         let validationRules;
         if (runningType === RunningType.recurring) {
@@ -62,7 +65,7 @@ class TimingOptions extends HTMLElement {
 
         if (validationRulesToggleCondition) {
           input.setAttribute('data-formengine-validation-rules', validationRules);
-          TYPO3.FormEngine.Validation.initializeInputField(input.dataset.formengineInputName);
+          TYPO3.FormEngine.Validation.initializeInputField(input.dataset.formengineInputName ?? '');
           TYPO3.FormEngine.Validation.validate();
         }
       }

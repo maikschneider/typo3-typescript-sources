@@ -35,9 +35,9 @@ class Notification {
   private static readonly duration: number = 5;
   private static readonly showClearAllButtonCount: number = 2;
   private static totalNotifications: number = 0;
-  private static messageContainer: HTMLElement = null;
-  private static notificationList: HTMLElement = null;
-  private static clearAllButton: HTMLElement = null;
+  private static messageContainer: HTMLElement | null = null;
+  private static notificationList: HTMLElement | null = null;
+  private static clearAllButton: HTMLElement | null = null;
 
   /**
    * Show a notice notification
@@ -162,17 +162,17 @@ class Notification {
 
     // Wait for the animation to finish, before scrolling into view
     setTimeout(() => {
-      this.notificationList.querySelector('typo3-notification-message:last-child').scrollIntoView();
+      this.notificationList!.querySelector('typo3-notification-message:last-child')!.scrollIntoView();
     }, Number(duration));
 
-    this.notificationList.appendChild(box);
+    this.notificationList!.appendChild(box);
   }
 
   protected static containerItemVisibility() {
-    this.clearAllButton.hidden = this.totalNotifications < this.showClearAllButtonCount;
+    this.clearAllButton!.hidden = this.totalNotifications < this.showClearAllButtonCount;
     try {
       // Always hide first to ensure we are moved into the foremost top-layer
-      this.messageContainer.hidePopover();
+      this.messageContainer!.hidePopover();
     } catch (e: unknown) {
       if (e instanceof DOMException && e.name === 'InvalidStateError') {
         // Ignored, since popover does not signal showing state,
@@ -182,14 +182,14 @@ class Notification {
       }
     }
     if (this.totalNotifications > 0) {
-      this.messageContainer.showPopover();
+      this.messageContainer!.showPopover();
     }
   }
 }
 
 @customElement('typo3-notification-clear-all')
 export class ClearNotificationMessages extends LitElement {
-  @property({ type: String, attribute: 'notification-container' }) notificationId: string;
+  @property({ type: String, attribute: 'notification-container' }) notificationId: string = '';
 
   public async clearAll() {
     this.dispatchEvent(
@@ -213,9 +213,9 @@ export class ClearNotificationMessages extends LitElement {
 
 @customElement('typo3-notification-message')
 export class NotificationMessage extends LitElement {
-  @property({ type: String, attribute: 'notification-id' }) notificationId: string;
-  @property({ type: String, attribute: 'notification-title' }) notificationTitle: string;
-  @property({ type: String, attribute: 'notification-message' }) notificationMessage: string;
+  @property({ type: String, attribute: 'notification-id' }) notificationId: string = '';
+  @property({ type: String, attribute: 'notification-title' }) notificationTitle: string = '';
+  @property({ type: String, attribute: 'notification-message' }) notificationMessage: string = '';
   @property({ type: Number, attribute: 'notification-severity' }) notificationSeverity: SeverityEnum = SeverityEnum.info;
   @property({ type: Number, attribute: 'notification-duration' }) notificationDuration: number = 0;
   @property({ type: Array, attribute: false }) actions: Array<Action> = [];
@@ -261,7 +261,6 @@ export class NotificationMessage extends LitElement {
     }
 
     await new Promise(resolve => window.setTimeout(resolve, 200));
-    await this.requestUpdate();
     if (this.notificationDuration > 0) {
       this.dismissalArmed = true;
       this.resumeDismissal();
@@ -370,7 +369,7 @@ export class NotificationMessage extends LitElement {
                    this.executingAction = index;
                    await this.updateComplete;
                    if ('action' in action) {
-                     await action.action.execute(target);
+                     await action.action!.execute(target);
                    }
                    this.clear();
                  }}"
@@ -421,14 +420,12 @@ declare global {
   }
 }
 
-let notificationObject: typeof Notification = topWindow.TYPO3?.Notification;
+const existingNotification: typeof Notification | undefined = topWindow.TYPO3?.Notification;
+const notificationObject: typeof Notification = existingNotification ?? Notification;
 
-if (!notificationObject) {
-  notificationObject = Notification;
-
-  // attach to global frame
-  if (typeof TYPO3 !== 'undefined') {
-    TYPO3.Notification = notificationObject;
-  }
+// attach to global frame
+if (existingNotification === undefined && typeof TYPO3 !== 'undefined') {
+  TYPO3.Notification = notificationObject;
 }
+
 export default notificationObject;

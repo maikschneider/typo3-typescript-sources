@@ -84,7 +84,7 @@ export class PageBrowserTree extends PageTree {
    */
   private isLinkable(node: TreeNodeInterface): boolean {
     const nonViewableDoktypes: number[] = this.settings.nonViewableDoktypes ?? [199, 254];
-    return !nonViewableDoktypes.includes(node.doktype);
+    return !nonViewableDoktypes.includes(node.doktype!);
   }
 
   /**
@@ -107,13 +107,13 @@ export class PageBrowserTree extends PageTree {
  */
 @customElement('typo3-backend-component-page-browser')
 export class PageBrowser extends LitElement {
-  @property({ type: String }) mountPointPath: string = null;
-  @query('typo3-backend-component-page-browser-tree') tree: PageBrowserTree;
+  @property({ type: String }) mountPointPath: string | null = null;
+  @query('typo3-backend-component-page-browser-tree') tree!: PageBrowserTree;
 
   private activePageId: number = 0;
   // selectPage
   private actions: Array<string> = [];
-  private configuration: Configuration = null;
+  private configuration: Configuration | null = null;
 
   public override connectedCallback(): void {
     super.connectedCallback();
@@ -126,7 +126,7 @@ export class PageBrowser extends LitElement {
   }
 
   protected override firstUpdated(): void {
-    this.activePageId = parseInt(this.getAttribute('active-page'), 10);
+    this.activePageId = parseInt(this.getAttribute('active-page')!, 10);
     this.actions = JSON.parse(this.getAttribute('tree-actions') ?? '[]');
   }
 
@@ -141,7 +141,7 @@ export class PageBrowser extends LitElement {
     }
 
     const configurationUrl = topWindow.TYPO3.settings.ajaxUrls.page_tree_browser_configuration;
-    const alternativeEntryPoints = this.hasAttribute('alternative-entry-points') ? JSON.parse(this.getAttribute('alternative-entry-points')) : [];
+    const alternativeEntryPoints = this.hasAttribute('alternative-entry-points') ? JSON.parse(this.getAttribute('alternative-entry-points')!) : [];
     let request = new AjaxRequest(configurationUrl);
     if (alternativeEntryPoints.length) {
       request = request.withQueryArguments('alternativeEntryPoints=' + encodeURIComponent(alternativeEntryPoints));
@@ -165,13 +165,13 @@ export class PageBrowser extends LitElement {
   protected renderTree(): Promise<TemplateResult> {
     return this.getConfiguration()
       .then((configuration: Configuration): TemplateResult => {
-        const initialized = () => {
-          if (this.activePageId) {
-            this.tree.ensureActiveNodeLoaded(this.activePageId);
-          }
+        const initialized = async () => {
           // set up toolbar now with updated properties
-          const toolbar = this.querySelector<TreeToolbar>('typo3-backend-tree-toolbar');
+          const toolbar = this.querySelector<TreeToolbar>('typo3-backend-tree-toolbar')!;
           toolbar.tree = this.tree;
+          if (this.activePageId) {
+            await this.revealActivePage();
+          }
         };
 
         return html`
@@ -190,6 +190,17 @@ export class PageBrowser extends LitElement {
           </typo3-backend-component-page-browser-tree>
         `;
       });
+  }
+
+  private async revealActivePage(): Promise<void> {
+    await this.tree.ensureActiveNodeLoaded(this.activePageId);
+    const activeNode = this.tree.getSelectedNodes()[0];
+    if (!activeNode) {
+      return;
+    }
+    await this.tree.expandNodeParents(activeNode);
+    await this.tree.updateComplete;
+    this.tree.scrollNodeIntoViewIfNeeded(activeNode);
   }
 
   private readonly selectActivePageInTree = (evt: CustomEvent): void => {
@@ -217,7 +228,7 @@ export class PageBrowser extends LitElement {
     (new AjaxRequest(contentsUrl)).get()
       .then((response: AjaxResponse) => response.resolve())
       .then((response) => {
-        const contentContainer = document.querySelector<HTMLElement>('.element-browser-main-content .element-browser-body');
+        const contentContainer = document.querySelector<HTMLElement>('.element-browser-main-content .element-browser-body')!;
         contentContainer.innerHTML = response;
       });
   };
@@ -241,15 +252,15 @@ export class PageBrowser extends LitElement {
       <div class="node-mount-point">
         <div class="node-mount-point__icon"><typo3-backend-icon identifier="actions-info-circle" size="small"></typo3-backend-icon></div>
         <div class="node-mount-point__text">${this.mountPointPath}</div>
-        <div class="node-mount-point__icon mountpoint-close" @click="${() => this.unsetTemporaryMountPoint()}" title="${coreLabels.get('labels.temporaryPageTreeEntryPoints')}">
+        <button type="button" class="node-mount-point__icon mountpoint-close" @click="${() => this.unsetTemporaryMountPoint()}" aria-label="${coreLabels.get('labels.temporaryPageTreeEntryPoints')}">
           <typo3-backend-icon identifier="actions-close" size="small"></typo3-backend-icon>
-        </div>
+        </button>
       </div>
     `;
   }
 
   private setTemporaryMountPoint(pid: number): void {
-    (new AjaxRequest(this.configuration.setTemporaryMountPointUrl))
+    (new AjaxRequest(this.configuration!.setTemporaryMountPointUrl))
       .post('pid=' + pid, {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
       })

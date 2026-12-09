@@ -18,11 +18,11 @@ import FormEngine from '@typo3/backend/form-engine';
  * This module is used for the field control "List module" used for "group" fields
  */
 class ListModule {
-  private controlElement: HTMLElement = null;
+  private controlElement: HTMLElement | null = null;
 
   constructor(controlElementId: string) {
     DocumentService.ready().then((): void => {
-      this.controlElement = document.querySelector<HTMLElement>(controlElementId);
+      this.controlElement = document.querySelector<HTMLElement>(controlElementId)!;
       this.controlElement.addEventListener('click', this.registerClickHandler);
     });
   }
@@ -33,7 +33,7 @@ class ListModule {
   private readonly registerClickHandler = (e: Event): void => {
     e.preventDefault();
 
-    FormEngine.preventFollowLinkIfNotSaved(this.controlElement.getAttribute('href'));
+    FormEngine.preventFollowLinkIfNotSaved(this.controlElement!.getAttribute('href'));
   };
 }
 

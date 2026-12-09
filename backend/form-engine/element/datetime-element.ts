@@ -30,7 +30,7 @@ import FormEngine from '@typo3/backend/form-engine';
  * https://developer.mozilla.org/en-US/docs/Web/Web_Components/Using_custom_elements
  */
 class DatetimeElement extends HTMLElement {
-  private element: HTMLInputElement = null;
+  private element: HTMLInputElement | null = null;
 
   public async connectedCallback(): Promise<void> {
     if (this.element !== null) {
@@ -47,7 +47,7 @@ class DatetimeElement extends HTMLElement {
 
     this.registerEventHandler();
     import('../../date-time-picker').then(({ default: DateTimePicker }): void => {
-      DateTimePicker.initialize(this.element, this);
+      DateTimePicker.initialize(this.element!, this);
     });
   }
 
@@ -60,7 +60,7 @@ class DatetimeElement extends HTMLElement {
         btn.classList.remove('disabled');
         btn.disabled = false;
       });
-    }).bindTo(this.element);
+    }).bindTo(this.element!);
   }
 }
 

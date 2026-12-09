@@ -58,7 +58,7 @@ export interface TreeWrapper extends HTMLElement {
 
 export class TreeNodeMap<T extends TreeNodeInterface = TreeNodeInterface> {
   private readonly treeNodes: T[];
-  private treeIdentifierIndex: Record<string, number>;
+  private treeIdentifierIndex!: Record<string, number>;
 
   constructor(nodes: T[]) {
     this.treeNodes = nodes;
@@ -74,7 +74,7 @@ export class TreeNodeMap<T extends TreeNodeInterface = TreeNodeInterface> {
   }
 
   public splice(start: number, deleteCount?: number, ...items: T[]) {
-    this.treeNodes.splice(start, deleteCount, ...items);
+    this.treeNodes.splice(start, deleteCount!, ...items);
     this.updateIndexes();
   }
 
@@ -107,7 +107,7 @@ export class TreeFilterResetEvent extends Event {
 }
 
 export class Tree extends LitElement {
-  @property({ type: Object }) setup?: {[keys: string]: any} = null;
+  @property({ type: Object }) setup?: {[keys: string]: any} = null!;
   @state() settings: TreeSettings = {
     showIcons: false,
     width: 300,
@@ -118,7 +118,7 @@ export class Tree extends LitElement {
     actions: []
   };
 
-  @query('.nodes-root') root: HTMLElement;
+  @query('.nodes-root') root!: HTMLElement;
   @state() nodeMap: TreeNodeMap = new TreeNodeMap([]);
   @state() currentScrollPosition: number = 0;
   @state() currentVisibleHeight: number = 0;
@@ -156,9 +156,9 @@ export class Tree extends LitElement {
 
   protected currentFilterRequest: AjaxRequest|null = null;
 
-  private __loadFinished: () => void;
+  private __loadFinished!: () => void;
   private __loadPromise: Promise<void> = new Promise(res => this.__loadFinished = res);
-  private lastRenderScrollPosition: number = null;
+  private lastRenderScrollPosition: number | null = null;
 
   public get loadComplete(): Promise<void> {
     return this.__loadPromise;
@@ -178,7 +178,7 @@ export class Tree extends LitElement {
       return null;
     }
 
-    return this.getNodeByTreeIdentifier(element.dataset.treeId);
+    return this.getNodeByTreeIdentifier(element.dataset.treeId ?? '');
   }
 
   public getElementFromNode(node: TreeNodeInterface): HTMLElement|null {
@@ -301,7 +301,7 @@ export class Tree extends LitElement {
 
   public getIdentifier(): string
   {
-    return this.id ?? this.setup.id;
+    return this.id ?? this.setup!.id;
   }
 
   public getLocalStorageIdentifier(): string
@@ -310,14 +310,14 @@ export class Tree extends LitElement {
   }
 
   public getNodeStatus(node: TreeNodeInterface): TreeNodeStatus {
-    const treeState = JSON.parse(ClientStorage.get(this.getLocalStorageIdentifier())) ?? {};
+    const treeState = JSON.parse(ClientStorage.get(this.getLocalStorageIdentifier())!) ?? {};
     return treeState[node.__treeIdentifier] ?? {
       expanded: false
     };
   }
 
   public saveNodeStatus(node: TreeNodeInterface): void {
-    const treeState = JSON.parse(ClientStorage.get(this.getLocalStorageIdentifier())) ?? {};
+    const treeState = JSON.parse(ClientStorage.get(this.getLocalStorageIdentifier())!) ?? {};
     treeState[node.__treeIdentifier] = {
       expanded: node.__expanded
     };
@@ -334,8 +334,8 @@ export class Tree extends LitElement {
 
   public selectFirstNode(): void {
     const firstNode = this.getFirstNode();
-    this.selectNode(firstNode, true);
-    this.focusNode(firstNode);
+    this.selectNode(firstNode!, true);
+    this.focusNode(firstNode!);
   }
 
   /**
@@ -365,7 +365,7 @@ export class Tree extends LitElement {
       element.focus();
     } else {
       this.updateComplete.then(() => {
-        this.getElementFromNode(this.focusedNode)?.focus();
+        this.getElementFromNode(this.focusedNode!)?.focus();
       });
     }
   }
@@ -375,7 +375,7 @@ export class Tree extends LitElement {
       this.editingNode = node;
       this.requestUpdate();
       this.updateComplete.then(() => {
-        const inputField = this.getElementFromNode(this.editingNode)?.querySelector<HTMLInputElement>('.node-edit');
+        const inputField = this.getElementFromNode(this.editingNode!)?.querySelector<HTMLInputElement>('.node-edit');
         if (inputField) {
           inputField.focus();
           inputField.select();
@@ -413,7 +413,7 @@ export class Tree extends LitElement {
   public async addNode(node: TreeNodeInterface, target: TreeNodeInterface, position: TreeNodePositionEnum) {
     let index = this.nodes.indexOf(target);
     const parentNode = position === TreeNodePositionEnum.INSIDE ? target : this.getParentNode(target);
-    const newNode = this.enhanceNodes([parentNode, {
+    const newNode = this.enhanceNodes([parentNode!, {
       ...node,
       depth: parentNode ? parentNode.depth + 1 : 0,
     }]).pop();
@@ -441,8 +441,8 @@ export class Tree extends LitElement {
       index = i;
     }
 
-    this.nodeMap.splice(index, 0, newNode);
-    this.handleNodeAdd(newNode, target, position);
+    this.nodeMap.splice(index, 0, newNode!);
+    this.handleNodeAdd(newNode!, target, position);
   }
 
   public async removeNode(node: TreeNodeInterface) {
@@ -679,6 +679,16 @@ export class Tree extends LitElement {
     return this;
   }
 
+  protected override willUpdate(changedProperties: PropertyValues<this>): void {
+    super.willUpdate(changedProperties);
+    if (changedProperties.has('nodeMap')) {
+      // Loading or filtering replaces the node objects; without looking the focused
+      // nodes up again, no tree item is left to carry tabindex="0"
+      this.focusedNode = this.focusedNode && this.getNodeByTreeIdentifier(this.focusedNode.__treeIdentifier);
+      this.lastFocusedNode = this.lastFocusedNode && this.getNodeByTreeIdentifier(this.lastFocusedNode.__treeIdentifier);
+    }
+  }
+
   protected override shouldUpdate(changedProperties: PropertyValues<this>): boolean {
     if (changedProperties.size === 1 &&
         changedProperties.has('currentScrollPosition') &&
@@ -723,7 +733,7 @@ export class Tree extends LitElement {
   protected renderVisibleNodes(): TemplateResult {
     this.displayNodes = this.nodes.filter(node => (
       node.__hidden !== true &&
-      !node.__treeParents.some(parentTreeIdentifier => this.getNodeByTreeIdentifier(parentTreeIdentifier).__expanded === false)
+      !node.__treeParents.some(parentTreeIdentifier => this.getNodeByTreeIdentifier(parentTreeIdentifier)!.__expanded === false)
     ));
     this.displayNodes.forEach((node, i) => {
       node.__x = node.depth * this.indentWidth;
@@ -750,7 +760,7 @@ export class Tree extends LitElement {
     });
 
     return html`
-      <div class="nodes-list" role="tree" style="${styleMap({ 'height': (this.displayNodes.length * this.nodeHeight) + 'px' })}">
+      <div class="nodes-list" role="tree" aria-multiselectable="${ifDefined(this.isMultiSelectable() ? 'true' : null)}" style="${styleMap({ 'height': (this.displayNodes.length * this.nodeHeight) + 'px' })}">
         ${repeat(visibleNodes, (node: TreeNodeInterface) => this.getNodeTreeIdentifier(node), (node: TreeNodeInterface) => html`
           <div
             class="${this.getNodeClasses(node).join(' ')}"
@@ -762,6 +772,7 @@ export class Tree extends LitElement {
             aria-level="${(this.getNodeDepth(node) + 1)}"
             aria-setsize="${this.getNodeSetsize(node)}"
             aria-posinset="${this.getNodePositionInSet(node)}"
+            aria-selected="${ifDefined(node.checked ? 'true' : (this.isNodeSelectable(node) ? 'false' : null))}"
             data-id="${this.getNodeIdentifier(node)}"
             data-tree-id="${this.getNodeTreeIdentifier(node)}"
             style="top: ${node.__y + 'px'}; height: ${this.nodeHeight + 'px'};"
@@ -815,6 +826,10 @@ export class Tree extends LitElement {
     });
   }
 
+  protected isMultiSelectable(): boolean {
+    return false;
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   protected isNodeSelectable(node: TreeNodeInterface): boolean {
     return true;
@@ -857,7 +872,7 @@ export class Tree extends LitElement {
 
   protected getNodeFromDragEvent(event: DragEvent): TreeNodeInterface|null {
     const target = event.target as HTMLElement;
-    return this.getNodeFromElement(target.closest('[data-tree-id]'));
+    return this.getNodeFromElement(target.closest('[data-tree-id]')!);
   }
 
   protected getTooltipDescription(node: TreeNodeInterface): string {
@@ -874,7 +889,7 @@ export class Tree extends LitElement {
     this.draggingNode = node;
     this.requestUpdate();
 
-    event.dataTransfer.clearData();
+    event.dataTransfer!.clearData();
 
     const metadata: DragTooltipMetadata = {
       statusIconIdentifier: this.getNodeDragStatusIcon(),
@@ -882,12 +897,12 @@ export class Tree extends LitElement {
       tooltipLabel: node.name,
       tooltipDescription: this.getTooltipDescription(node),
     };
-    event.dataTransfer.setData(DataTransferTypes.dragTooltip, JSON.stringify(metadata));
+    event.dataTransfer!.setData(DataTransferTypes.dragTooltip, JSON.stringify(metadata));
 
     this.createDataTransferItemsFromNode(node).forEach(
-      ({ data, type }) => event.dataTransfer.items.add(data, type)
+      ({ data, type }) => event.dataTransfer!.items.add(data, type)
     );
-    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer!.effectAllowed = 'move';
   }
 
   /**
@@ -895,8 +910,8 @@ export class Tree extends LitElement {
    */
   protected handleNodeDragOver(event: DragEvent): boolean {
     if (
-      !event.dataTransfer.types.includes(DataTransferTypes.treenode) &&
-      !event.dataTransfer.types.includes(DataTransferTypes.newTreenode)) {
+      !event.dataTransfer!.types.includes(DataTransferTypes.treenode) &&
+      !event.dataTransfer!.types.includes(DataTransferTypes.newTreenode)) {
       return false;
     }
     // Find the current hovered node
@@ -920,22 +935,22 @@ export class Tree extends LitElement {
     // element, during the drag the default mouse over
     // is disabled by the browser
     const hoverElement = this.getElementFromNode(targetNode);
-    hoverElement.classList.add('node-hover');
+    hoverElement!.classList.add('node-hover');
 
     // Open node with children while holding the
     // node/element over this node for 1 second
     if (targetNode.hasChildren && !targetNode.__expanded) {
       if (this.openNodeTimeout.targetNode != targetNode) {
         this.openNodeTimeout.targetNode = targetNode;
-        clearTimeout(this.openNodeTimeout.timeout);
+        clearTimeout(this.openNodeTimeout.timeout!);
         this.openNodeTimeout.timeout = setTimeout(() => {
-          this.showChildren(this.openNodeTimeout.targetNode);
+          this.showChildren(this.openNodeTimeout.targetNode!);
           this.openNodeTimeout.targetNode = null;
           this.openNodeTimeout.timeout = null;
         }, 1000);
       }
     } else {
-      clearTimeout(this.openNodeTimeout.timeout);
+      clearTimeout(this.openNodeTimeout.timeout!);
       this.openNodeTimeout.targetNode = null;
       this.openNodeTimeout.timeout = null;
     }
@@ -943,7 +958,9 @@ export class Tree extends LitElement {
     // Check if the target is the current node.
     // If the current node is the target we only allow
     // drop when the user is over the delete drop zone.
-    if (this.draggingNode == targetNode) {
+    // A record can be shown by more than one node, for
+    // example a page moved in a workspace.
+    if (this.draggingNode.identifier === targetNode.identifier) {
       const targetDelete = target.dataset.treeDropzone === 'delete';
       if (targetDelete) {
         this.nodeDragMode = TreeNodeCommandEnum.DELETE;
@@ -967,7 +984,7 @@ export class Tree extends LitElement {
     // Set the dragmode to new when a new node
     // exists in the datatransfer.
     this.nodeDragMode = TreeNodeCommandEnum.MOVE;
-    if (event.dataTransfer.types.includes(DataTransferTypes.newTreenode)) {
+    if (event.dataTransfer!.types.includes(DataTransferTypes.newTreenode)) {
       this.nodeDragMode = TreeNodeCommandEnum.NEW;
     }
 
@@ -992,14 +1009,14 @@ export class Tree extends LitElement {
     // the targetnode when it has no children and the node
     // is not expanded.
     const targetElement = this.getElementFromNode(targetNode);
-    const targetBounding = targetElement.getBoundingClientRect();
+    const targetBounding = targetElement!.getBoundingClientRect();
     const targetHoverOffset = event.clientY - targetBounding.y;
     if (targetHoverOffset < 6) {
       this.nodeDragPosition = TreeNodePositionEnum.BEFORE;
-      hoverElement.classList.add('node-dragging-before');
+      hoverElement!.classList.add('node-dragging-before');
     } else if ((this.nodeHeight - targetHoverOffset) < 6 && targetNode.hasChildren === false && targetNode.__expanded === false) {
       this.nodeDragPosition = TreeNodePositionEnum.AFTER;
-      hoverElement.classList.add('node-dragging-after');
+      hoverElement!.classList.add('node-dragging-after');
     }
 
     this.refreshDragToolTip();
@@ -1024,13 +1041,13 @@ export class Tree extends LitElement {
   protected handleNodeDrop(event: DragEvent): boolean {
     this.cleanDrag();
 
-    if (event.dataTransfer.types.includes(DataTransferTypes.treenode)) {
+    if (event.dataTransfer!.types.includes(DataTransferTypes.treenode)) {
       event.preventDefault();
-      const identifier = event.dataTransfer.getData(DataTransferTypes.treenode);
+      const identifier = event.dataTransfer!.getData(DataTransferTypes.treenode);
       const node = this.getNodeByTreeIdentifier(identifier);
       // delete
       if (this.nodeDragMode === TreeNodeCommandEnum.DELETE) {
-        this.deleteNode(node);
+        this.deleteNode(node!);
       }
       const targetNode = this.getNodeFromDragEvent(event);
       if (targetNode === null) {
@@ -1039,7 +1056,7 @@ export class Tree extends LitElement {
 
       // move
       if (this.nodeDragMode === TreeNodeCommandEnum.MOVE) {
-        this.moveNode(node, targetNode, this.nodeDragPosition);
+        this.moveNode(node!, targetNode, this.nodeDragPosition!);
       }
 
       this.nodeDragMode = null;
@@ -1047,13 +1064,13 @@ export class Tree extends LitElement {
       return true;
     }
 
-    if (event.dataTransfer.types.includes(DataTransferTypes.newTreenode)) {
+    if (event.dataTransfer!.types.includes(DataTransferTypes.newTreenode)) {
       event.preventDefault();
       let targetNode = this.getNodeFromDragEvent(event);
       if (targetNode === null) {
         return false;
       }
-      const newNodeData: { doktype: string } = JSON.parse(event.dataTransfer.getData(DataTransferTypes.newTreenode));
+      const newNodeData: { doktype: string } = JSON.parse(event.dataTransfer!.getData(DataTransferTypes.newTreenode));
 
       let insertPosition: Position = 'inside';
       if (this.nodeDragPosition === TreeNodePositionEnum.AFTER) {
@@ -1061,14 +1078,17 @@ export class Tree extends LitElement {
       } else if (this.nodeDragPosition === TreeNodePositionEnum.BEFORE) {
         // convert 'before' to 'inside' or 'after'
         const previousNode = this.getPreviousNode(targetNode);
-        insertPosition = previousNode.depth == targetNode.depth ? 'after' : 'inside';
+        insertPosition = previousNode!.depth == targetNode.depth ? 'after' : 'inside';
         targetNode = previousNode;
       }
+
+      // Dragging leaves nothing focused. The tree node gives the wizard a place to return the focus to.
+      this.focusNode(targetNode!);
 
       openPageWizardModal({
         doktype: String(newNodeData.doktype),
         positionData: {
-          pageUid: parseInt(targetNode.identifier, 10),
+          pageUid: parseInt(targetNode!.identifier, 10),
           insertPosition: insertPosition
         }
       });
@@ -1113,15 +1133,15 @@ export class Tree extends LitElement {
     const guides = node.__treeParents.map((treeIdentifier) => {
       const parentNode = this.getNodeByTreeIdentifier(treeIdentifier);
       let className: string = 'none';
-      if (this.getNodeSetsize(parentNode) !== this.getNodePositionInSet(parentNode)) {
+      if (this.getNodeSetsize(parentNode!) !== this.getNodePositionInSet(parentNode!)) {
         className = 'line';
       }
       return html`
         <div
           class="node-treeline node-treeline--${className}"
-          data-origin="${this.getNodeTreeIdentifier(parentNode)}"
-          data-nodesize="${this.getNodeSetsize(parentNode)}"
-          data-position="${this.getNodePositionInSet(parentNode)}"
+          data-origin="${this.getNodeTreeIdentifier(parentNode!)}"
+          data-nodesize="${this.getNodeSetsize(parentNode!)}"
+          data-position="${this.getNodePositionInSet(parentNode!)}"
           >
         </div>
       `;
@@ -1439,7 +1459,7 @@ export class Tree extends LitElement {
       return this.displayNodes.filter((node) => node.depth === 0).length;
     }
     const parentNode = this.getParentNode(node);
-    const childNodes = this.getNodeChildren(parentNode);
+    const childNodes = this.getNodeChildren(parentNode!);
 
     return childNodes.length;
   }

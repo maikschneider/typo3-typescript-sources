@@ -57,12 +57,10 @@ class FileListRenameHandler {
         ],
         callback: function (modal: ModalElement) {
           const form = modal.querySelector('form');
-          form.addEventListener('submit', (event: SubmitEvent): void => {
+          form?.addEventListener('submit', (event: SubmitEvent): void => {
             event.preventDefault();
-            const formData = new FormData(event.target as HTMLFormElement);
-            const submittedData = Object.fromEntries(formData);
-            const resourceName = submittedData.name.toString();
-            if (resource.name !== resourceName) {
+            const resourceName = new FormData(event.target as HTMLFormElement).get('name');
+            if (typeof resourceName === 'string' && resource.name !== resourceName) {
               const request = new AjaxRequest(TYPO3.settings.ajaxUrls.resource_rename);
               request.post({
                 identifier: resource.identifier,
@@ -100,7 +98,7 @@ class FileListRenameHandler {
           });
 
           modal.addEventListener('typo3-modal-shown', (): void => {
-            const renameInput = form.querySelector('input');
+            const renameInput = form?.querySelector('input') ?? null;
             if (renameInput !== null) {
               renameInput.focus();
               renameInput.setSelectionRange(0, resource.name.lastIndexOf('.'));

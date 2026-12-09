@@ -184,7 +184,7 @@ export class EditablePageTitle extends LitElement {
     if (this.isEditable()) {
       this._isEditing = true;
       await this.updateComplete;
-      this.shadowRoot.querySelector('input')?.focus();
+      this.shadowRoot!.querySelector('input')?.focus();
     }
   }
 
@@ -216,16 +216,17 @@ export class EditablePageTitle extends LitElement {
     if (this.isEditable()) {
       this._isEditing = false;
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      this.shadowRoot.querySelector<HTMLButtonElement>('button[data-action="edit"]')?.focus();
+      this.shadowRoot!.querySelector<HTMLButtonElement>('button[data-action="edit"]')?.focus();
     }
   }
 
   private updatePageTitle(e: SubmitEvent): void {
     e.preventDefault();
 
-    const formData = new FormData(e.target as HTMLFormElement);
-    const submittedData = Object.fromEntries(formData);
-    const newPageTitle = submittedData.newPageTitle.toString();
+    const newPageTitle = new FormData(e.target as HTMLFormElement).get('newPageTitle');
+    if (typeof newPageTitle !== 'string') {
+      return;
+    }
 
     if (this.pageTitle === newPageTitle) {
       // Page title didn't change, no need to update anything

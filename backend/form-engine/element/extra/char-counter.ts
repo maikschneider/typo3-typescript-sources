@@ -17,10 +17,10 @@ import labels from '~labels/core.core';
 
 @customElement('typo3-backend-formengine-char-counter')
 export class CharCounter extends LitElement {
-  @property() target: string;
+  @property() target: string = '';
   @state() private remainingCharacters: number = 0;
 
-  private targetElement: HTMLInputElement|HTMLTextAreaElement = null;
+  private targetElement: HTMLInputElement | HTMLTextAreaElement | null = null;
   private readonly threshold = 15;
 
   public override connectedCallback(): void {
@@ -91,7 +91,7 @@ export class CharCounter extends LitElement {
     const currentFieldLength = fieldText.length;
     const numberOfLineBreaks = (fieldText.match(/\n/g) || []).length;
 
-    this.remainingCharacters = this.targetElement.maxLength - currentFieldLength - numberOfLineBreaks;
+    this.remainingCharacters = this.targetElement!.maxLength - currentFieldLength - numberOfLineBreaks;
   }
 
   private determineCounterClass(): string {

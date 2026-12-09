@@ -35,6 +35,8 @@ export class TableWizardElement extends LitElement {
   @property({ type: String }) delimiter: string = '|';
   @property({ type: String }) enclosure: string = '';
   @property({ type: Number, attribute: 'append-rows' }) appendRows: number = 1;
+  @property({ type: String, attribute: 'delimiter-field' }) delimiterField: string = '';
+  @property({ type: String, attribute: 'enclosure-field' }) enclosureField: string = '';
 
   private table: string[][] = [];
 
@@ -45,10 +47,16 @@ export class TableWizardElement extends LitElement {
   public override connectedCallback(): void {
     super.connectedCallback();
 
-    this.selectorData = this.getAttribute('selector');
-    this.delimiter = this.getAttribute('delimiter');
+    this.selectorData = this.getAttribute('selector')!;
+    this.delimiter = this.getAttribute('delimiter')!;
     this.enclosure = this.getAttribute('enclosure') || '';
     this.readTableFromTextarea();
+    document.addEventListener('change', this.onFormFieldChange);
+  }
+
+  public override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    document.removeEventListener('change', this.onFormFieldChange);
   }
 
   protected override createRenderRoot(): HTMLElement | ShadowRoot {
@@ -58,6 +66,26 @@ export class TableWizardElement extends LitElement {
   protected override render(): TemplateResult {
     return this.renderTemplate();
   }
+
+  private readonly onFormFieldChange = (evt: Event): void => {
+    const target = evt.target;
+    if (!(target instanceof HTMLSelectElement) || target.name === '') {
+      return;
+    }
+    const charCode = parseInt(target.value, 10);
+    const character = charCode > 0 ? String.fromCharCode(charCode) : '';
+    if (target.name === this.delimiterField) {
+      this.delimiter = character || '|';
+    } else if (target.name === this.enclosureField) {
+      this.enclosure = character;
+    } else {
+      return;
+    }
+    // The table is kept as parsed, only its stored representation follows the new syntax
+    if (document.querySelector<HTMLTextAreaElement>(this.selectorData)!.value !== '') {
+      this.writeTableSyntaxToTextarea();
+    }
+  };
 
   private provideMinimalTable(): void {
     if (this.table.length === 0 || this.firstRow.length === 0) {
@@ -70,25 +98,59 @@ export class TableWizardElement extends LitElement {
 
   private readTableFromTextarea(): void {
     // Note: We do not wait for `DocumentService.ready()` here, as the <textarea> is placed as a previous sibling before this element in DOM
-    const textarea: HTMLTextAreaElement = document.querySelector(this.selectorData);
+    const textarea = document.querySelector<HTMLTextAreaElement>(this.selectorData)!;
     const table: string[][] = [];
 
     textarea.value.split('\n').forEach((row) => {
       if (row !== '') {
-        if(this.enclosure) {
-          row = row.replace(new RegExp(this.enclosure, 'g'), '');
-        }
-
-        const cols = row.split(this.delimiter);
-        table.push(cols);
+        table.push(this.parseRow(row));
       }
     });
 
     this.table = table;
   }
 
+  /**
+   * Splits a row like fgetcsv() does in the frontend: an enclosure only opens a value at its start,
+   * and a doubled enclosure within an enclosed value stands for the enclosure character itself.
+   */
+  private parseRow(row: string): string[] {
+    if (this.enclosure === '') {
+      return row.split(this.delimiter);
+    }
+    const cells: string[] = [];
+    let cell = '';
+    let enclosed = false;
+    let atCellStart = true;
+    for (let position = 0; position < row.length; position++) {
+      const character = row[position];
+      if (enclosed) {
+        if (character !== this.enclosure) {
+          cell += character;
+        } else if (row[position + 1] === this.enclosure) {
+          cell += character;
+          position++;
+        } else {
+          enclosed = false;
+        }
+      } else if (character === this.delimiter) {
+        cells.push(cell);
+        cell = '';
+        atCellStart = true;
+        continue;
+      } else if (atCellStart && character === this.enclosure) {
+        enclosed = true;
+      } else {
+        cell += character;
+      }
+      atCellStart = false;
+    }
+    cells.push(cell);
+    return cells;
+  }
+
   private writeTableSyntaxToTextarea(): void {
-    const textarea: HTMLTextAreaElement = document.querySelector(this.selectorData);
+    const textarea = document.querySelector<HTMLTextAreaElement>(this.selectorData)!;
     let text = '';
     this.table.forEach((row) => {
       const count = row.length;
@@ -97,6 +159,9 @@ export class TableWizardElement extends LitElement {
         const delimiter = (count - 1) === index ? '' : this.delimiter;
         // Substitute newlines by `<br>`
         word = word.replace(/\r?\n/g, '<br>');
+        if (this.enclosure !== '') {
+          word = word.split(this.enclosure).join(this.enclosure + this.enclosure);
+        }
         // Build enclosed representation of column value
         return result + this.enclosure + word + this.enclosure + delimiter;
       }, '') + '\n';
@@ -329,8 +394,8 @@ export class TableWizardElement extends LitElement {
           btnClass: 'btn-primary',
           name: 'apply',
           trigger: (): void => {
-            const rows: HTMLInputElement = modal.querySelector('#t3js-expand-rows');
-            const cols: HTMLInputElement = modal.querySelector('#t3js-expand-cols');
+            const rows = modal.querySelector<HTMLInputElement>('#t3js-expand-rows')!;
+            const cols = modal.querySelector<HTMLInputElement>('#t3js-expand-cols')!;
 
             if (rows === null || cols === null) {
               return;
@@ -352,7 +417,7 @@ export class TableWizardElement extends LitElement {
   }
 
   private showTableSyntax(): void {
-    const textarea: HTMLTextAreaElement = document.querySelector(this.selectorData);
+    const textarea = document.querySelector<HTMLTextAreaElement>(this.selectorData)!;
     const modal = Modal.advanced({
       content: html`
         <div class="form-group">
@@ -376,7 +441,7 @@ export class TableWizardElement extends LitElement {
           name: 'apply',
           trigger: (): void => {
             // Apply table changes
-            textarea.value = modal.querySelector('textarea').value;
+            textarea.value = modal.querySelector('textarea')!.value;
             textarea.dispatchEvent(new CustomEvent('change', { bubbles: true }));
             this.readTableFromTextarea();
             this.requestUpdate();

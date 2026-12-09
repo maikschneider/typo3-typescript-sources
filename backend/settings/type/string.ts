@@ -26,7 +26,7 @@ export class StringTypeElement extends BaseElement<
     max?: number,
   }
 > {
-  @property({ type: String }) override value: string;
+  @property({ type: String }) override value: string = '';
 
   protected handleChange(e: InputEvent): void {
     const input = e.target as HTMLInputElement|HTMLSelectElement;
@@ -44,7 +44,7 @@ export class StringTypeElement extends BaseElement<
         .value=${live(this.value)}
         @change=${this.handleChange}
       >
-        ${Object.entries(this.enum).map(([value, label]) => html`
+        ${Object.entries(this.enum ?? {}).map(([value, label]) => html`
           <option ?selected=${this.value === value} value=${value}>${label}${this.debug ? html` [${value}]` : nothing}</option>
         `)}
       </select>

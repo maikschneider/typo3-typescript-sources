@@ -246,7 +246,7 @@ class TabScroller {
   constructor(navTabs: HTMLElement) {
     const wrapper = document.createElement('typo3-backend-tab-scroller');
     if (!(navTabs.parentNode instanceof TabScrollerElement)) {
-      navTabs.parentNode.insertBefore(wrapper, navTabs);
+      navTabs.parentNode!.insertBefore(wrapper, navTabs);
       wrapper.appendChild(navTabs);
     }
   }
@@ -257,8 +257,8 @@ class TabScroller {
  */
 @customElement('typo3-backend-tab-scroller')
 export class TabScrollerElement extends LitElement {
-  private startButton: HTMLButtonElement;
-  private endButton: HTMLButtonElement;
+  private startButton: HTMLButtonElement | null = null;
+  private endButton: HTMLButtonElement | null = null;
   private navTabs: HTMLElement|null = null;
 
   constructor() {
@@ -290,6 +290,9 @@ export class TabScrollerElement extends LitElement {
   }
 
   private createButtons(): void {
+    if (this.startButton !== null) {
+      return;
+    }
     this.startButton = document.createElement('button');
     this.startButton.slot = 'start-button';
     this.startButton.type = 'button';
@@ -370,8 +373,8 @@ export class TabScrollerElement extends LitElement {
       ? scrollLeft <= -(scrollWidth - clientWidth)
       : scrollLeft >= scrollWidth - clientWidth - 1;
 
-    this.startButton.hidden = !isOverflowing || atStart;
-    this.endButton.hidden = !isOverflowing || atEnd;
+    this.startButton!.hidden = !isOverflowing || atStart;
+    this.endButton!.hidden = !isOverflowing || atEnd;
   }
 }
 

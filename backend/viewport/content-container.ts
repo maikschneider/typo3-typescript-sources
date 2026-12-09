@@ -21,7 +21,7 @@ import { topWindow } from '@typo3/core/utility/top-window';
 
 class ContentContainer extends AbstractContainer {
   public get(): Window {
-    return (document.querySelector<HTMLIFrameElement>(ScaffoldIdentifierEnum.contentModuleIframe)).contentWindow;
+    return document.querySelector<HTMLIFrameElement>(ScaffoldIdentifierEnum.contentModuleIframe)!.contentWindow!;
   }
 
   public beforeSetUrl(interactionRequest: InteractionRequest): Promise<void> {
@@ -50,8 +50,8 @@ class ContentContainer extends AbstractContainer {
       if (router !== null) {
         Loader.start();
         router.setAttribute('endpoint', urlToLoad);
-        router.setAttribute('module', module ? module : null);
-        router.parentElement.addEventListener('typo3-module-loaded', () => Loader.finish(), { once: true });
+        router.setAttribute('module', module ?? '');
+        router.parentElement!.addEventListener('typo3-module-loaded', () => Loader.finish(), { once: true });
       } else {
         // popup mode assume that we're in a standalone frame if the router cannot be found.
         document.location.assign(urlToLoad);
@@ -64,20 +64,20 @@ class ContentContainer extends AbstractContainer {
    * @returns {string}
    */
   public getUrl(): string {
-    return this.resolveRouterElement().getAttribute('endpoint');
+    return this.resolveRouterElement()!.getAttribute('endpoint') ?? '';
   }
 
   public refresh(interactionRequest?: InteractionRequest): Promise<void> {
     const iFrame = <HTMLIFrameElement>this.resolveIFrameElement();
     // abort, if no IFRAME can be found
     if (iFrame === null) {
-      return Promise.reject();
+      return Promise.reject(new Error('Content container has no module iframe'));
     }
     const promise: Promise<void> = this.consumerScope.invoke(
       new TriggerRequest('typo3.refresh', interactionRequest),
     );
     promise.then((): void => {
-      iFrame.contentWindow.location.reload();
+      iFrame.contentWindow!.location.reload();
     });
     return promise;
   }

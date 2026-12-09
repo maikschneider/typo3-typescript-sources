@@ -30,7 +30,7 @@ function setButtonStates(scope: HTMLElement, action: string): void {
     if (button.dataset.generatorAction === action) {
       button.classList.remove('disabled');
       button.hidden = false;
-      button.querySelector('typo3-backend-icon').identifier = 'actions-' + action;
+      button.querySelector('typo3-backend-icon')!.identifier = 'actions-' + action;
     } else {
       button.classList.add('disabled');
       button.hidden = true;
@@ -41,12 +41,17 @@ function setButtonStates(scope: HTMLElement, action: string): void {
 new RegularEvent('click', (e: MouseEvent, target: HTMLButtonElement): void => {
   e.preventDefault();
 
-  for (const children of target.parentElement.children) {
+  const buttonGroup = target.parentElement;
+  if (buttonGroup === null) {
+    return;
+  }
+
+  for (const children of buttonGroup.children) {
     if (children.nodeType === 1) {
       children.classList.add('disabled');
     }
   }
-  target.querySelector('typo3-backend-icon').identifier = 'spinner-circle';
+  target.querySelector('typo3-backend-icon')!.identifier = 'spinner-circle';
 
   if (!progressBar) {
     progressBar = document.createElement('typo3-backend-progress-bar');
@@ -56,14 +61,14 @@ new RegularEvent('click', (e: MouseEvent, target: HTMLButtonElement): void => {
   itemProcessing++;
 
   // Trigger generate action
-  new AjaxRequest(target.dataset.href).get().then(async (response: AjaxResponse): Promise<void> => {
+  new AjaxRequest(target.dataset.href ?? '').get().then(async (response: AjaxResponse): Promise<void> => {
     const json = await response.resolve('application/json');
     if (json.status === false) {
       if (progressBar) {
         progressBar.done();
       }
       Notification.error(json.title, json.body, 5);
-      target.querySelector('typo3-backend-icon').identifier = 'actions-' + target.dataset.generatorAction;
+      target.querySelector('typo3-backend-icon')!.identifier = 'actions-' + target.dataset.generatorAction;
       target.classList.remove('disabled');
       return;
     }
@@ -74,14 +79,14 @@ new RegularEvent('click', (e: MouseEvent, target: HTMLButtonElement): void => {
       progressBar.done();
     }
     // Set button states
-    setButtonStates(target.parentElement, target.dataset.generatorAction === 'plus' ? 'delete' : 'plus');
+    setButtonStates(buttonGroup, target.dataset.generatorAction === 'plus' ? 'delete' : 'plus');
   }).catch((error: AjaxResponse): void => {
     // Action failed, reset to its original state
     if (progressBar) {
       progressBar.done();
     }
     Notification.error('', error.response.status + ' ' + error.response.statusText, 5);
-    target.querySelector('typo3-backend-icon').identifier = 'actions-' + target.dataset.generatorAction;
+    target.querySelector('typo3-backend-icon')!.identifier = 'actions-' + target.dataset.generatorAction;
     target.classList.remove('disabled');
   });
 }).delegateTo(document, '.t3js-generator-action');

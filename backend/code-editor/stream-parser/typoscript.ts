@@ -8,26 +8,31 @@ type Keyword = {
 };
 
 type CombinatorReturnType = boolean | undefined;
-type CombinatorFunction = (type?: Type, value?: Value) => CombinatorReturnType;
-type CombinatorLexFunction = ((type?: Type, value?: Value) => CombinatorReturnType) & { lex: true };
+/**
+ * Combinators are pushed on a stack and invoked generically, so the concrete
+ * shape of their arguments is only known to the combinator itself.
+ */
+type CombinatorFunction = (...args: never[]) => CombinatorReturnType;
+type CombinatorLexFunction = ((...args: never[]) => CombinatorReturnType) & { lex: true };
+type CombinatorInvocation = (type?: Type, value?: Value) => CombinatorReturnType;
 type CC = CombinatorFunction | CombinatorLexFunction;
 
 type CX = {
-  state: State,
+  state: State | null,
   stream?: StringStream,
-  column: number,
-  marked: string,
-  style?: string,
-  cc: CC[]
+  column: number | null,
+  marked: string | null,
+  style?: string | null,
+  cc: CC[] | null
 };
 
 type LocalVars = {
   name: string,
-  next: LocalVars
+  next: LocalVars | null
 };
 
 type Context = {
-  vars: LocalVars,
+  vars: LocalVars | null,
   prev?: Context | null
 };
 
@@ -36,8 +41,8 @@ type State = {
   lastType: Type,
   cc: CC[],
   lexical: TSLexical,
-  localVars: LocalVars,
-  context: Context,
+  localVars: LocalVars | null,
+  context: Context | null,
   indented: number,
 };
 
@@ -47,15 +52,15 @@ class TSLexical {
   public type: Type;
   public prev: TSLexical;
   public info: number | string;
-  public align: boolean;
+  public align!: boolean;
   public pos: number | undefined;
 
   constructor(indented: number, column: number, type: Type, align: boolean, prev?: TSLexical, info?: number | string) {
     this.indented = indented;
     this.column = column;
     this.type = type;
-    this.prev = prev;
-    this.info = info;
+    this.prev = prev!;
+    this.info = info!;
     if (align != null) {
       this.align = align;
     }
@@ -74,9 +79,9 @@ export class TypoScriptStreamParserFactory {
     const wordRE = /[\w$\xa1-\uffff]/;
     //const statementIndent = undefined;
     const statementIndent = false;
-    const parserConfig: { name: string, localVars: LocalVars, doubleIndentSwitch: boolean } = {
+    const parserConfig: { name: string, localVars: LocalVars | null, doubleIndentSwitch: boolean } = {
       name: 'typoscript',
-      localVars: undefined,
+      localVars: null,
       doubleIndentSwitch: false,
     };
 
@@ -977,7 +982,7 @@ export class TypoScriptStreamParserFactory {
 
     function ret(tp: string, style?: string, cont?: string): string | undefined {
       type = tp;
-      content = cont;
+      content = cont!;
       return style;
     }
 
@@ -1100,7 +1105,7 @@ export class TypoScriptStreamParserFactory {
           return true;
         }
       }
-      for (let cx = state.context; cx; cx = cx.prev) {
+      for (let cx = state.context; cx; cx = cx.prev ?? null) {
         for (let v = cx.vars; v; v = v.next) {
           if (v.name == varname) {
             return true;
@@ -1118,7 +1123,7 @@ export class TypoScriptStreamParserFactory {
       cc: null
     };
 
-    function parseTS(state: State, style: string, type: Type, content: string, stream: StringStream): string {
+    function parseTS(state: State, style: string | null, type: Type, content: string, stream: StringStream): string | null {
       const cc = state.cc;
       // Communicate our context to the combinators.
       // (Less wasteful than consing up a hundred closures on every call.)
@@ -1135,9 +1140,9 @@ export class TypoScriptStreamParserFactory {
 
       while (true) {
         const combinator = cc.length ? cc.pop() : statement;
-        if (typeof combinator === 'function' && combinator(type, content)) {
+        if (typeof combinator === 'function' && (combinator as CombinatorInvocation)(type, content)) {
           while (cc.length && cc[cc.length - 1] && (cc[cc.length - 1] as CombinatorLexFunction).lex) {
-            cc.pop()();
+            (cc.pop() as CombinatorInvocation)();
           }
           if (cx.marked) {
             return cx.marked;
@@ -1154,7 +1159,7 @@ export class TypoScriptStreamParserFactory {
 
     function pass(...args: CC[]): undefined {
       for (let i = args.length - 1; i >= 0; i--) {
-        cx.cc.push(args[i]);
+        cx.cc!.push(args[i]);
       }
       return undefined;
     }
@@ -1165,7 +1170,7 @@ export class TypoScriptStreamParserFactory {
     }
 
     function register(varname: string): void {
-      function inList(list: LocalVars): boolean {
+      function inList(list: LocalVars | null): boolean {
         for (let v = list; v; v = v.next) {
           if (v.name == varname) {
             return true;
@@ -1176,11 +1181,11 @@ export class TypoScriptStreamParserFactory {
 
       const state = cx.state;
       cx.marked = 'def';
-      if (state.context) {
-        if (inList(state.localVars)) {
+      if (state!.context) {
+        if (inList(state!.localVars)) {
           return;
         }
-        state.localVars = { name: varname, next: state.localVars };
+        state!.localVars = { name: varname, next: state!.localVars };
       }
     }
 
@@ -1189,15 +1194,15 @@ export class TypoScriptStreamParserFactory {
     function pushlex(type: Type, info?: number | string): CombinatorLexFunction {
       const result: CombinatorLexFunction = function(): CombinatorReturnType {
         const state = cx.state;
-        let indent = state.indented;
-        if (state.lexical.type === 'stat') {
-          indent = state.lexical.indented;
+        let indent = state!.indented;
+        if (state!.lexical.type === 'stat') {
+          indent = state!.lexical.indented;
         } else {
-          for (let outer = state.lexical; outer && outer.type === ')' && outer.align; outer = outer.prev) {
+          for (let outer = state!.lexical; outer && outer.type === ')' && outer.align; outer = outer.prev) {
             indent = outer.indented;
           }
         }
-        state.lexical = new TSLexical(indent, cx.stream.column(), type, null, state.lexical, info);
+        state!.lexical = new TSLexical(indent, cx.stream!.column(), type, null!, state!.lexical, info);
         return undefined;
       };
       result.lex = true;
@@ -1206,11 +1211,11 @@ export class TypoScriptStreamParserFactory {
 
     function poplex(): CombinatorReturnType {
       const state = cx.state;
-      if (state.lexical.prev) {
-        if (state.lexical.type === ')') {
-          state.indented = state.lexical.indented;
+      if (state!.lexical.prev) {
+        if (state!.lexical.type === ')') {
+          state!.indented = state!.lexical.indented;
         }
-        state.lexical = state.lexical.prev;
+        state!.lexical = state!.lexical.prev;
       }
       return undefined;
     }
@@ -1285,7 +1290,7 @@ export class TypoScriptStreamParserFactory {
         return cont(noComma ? expressionNoComma : expression);
       }
       if (type === '{') {
-        return contCommasep(objprop, '}', null, maybeop);
+        return contCommasep(objprop, '}', null!, maybeop);
       }
       return cont();
     }
@@ -1375,7 +1380,7 @@ export class TypoScriptStreamParserFactory {
     function commasep(what: CC, end: Type, sep?: string): CombinatorFunction {
       function proceed(type: Type, value: Value): CombinatorReturnType {
         if (sep ? sep.indexOf(type) > -1 : type === ',') {
-          const lex = cx.state.lexical;
+          const lex = cx.state!.lexical;
           if (lex.info === 'call') {
             lex.pos = (lex.pos || 0) + 1;
           }
@@ -1405,7 +1410,7 @@ export class TypoScriptStreamParserFactory {
 
     function contCommasep(what: CC, end: Type, info?: string, ...rest: CC[]): CombinatorReturnType {
       for (const combinator of rest) {
-        cx.cc.push(combinator);
+        cx.cc!.push(combinator);
       }
       return cont(pushlex(end, info), commasep(what, end), poplex);
     }
@@ -1432,7 +1437,7 @@ export class TypoScriptStreamParserFactory {
     }
 
     function proppattern(type: Type, value: Value): CombinatorReturnType {
-      if (type === 'variable' && !cx.stream.match(/^\s*:/, false)) {
+      if (type === 'variable' && !cx.stream!.match(/^\s*:/, false)) {
         register(value);
         return cont(maybeAssign);
       }
@@ -1538,7 +1543,7 @@ export class TypoScriptStreamParserFactory {
         if (state.tokenize != tokenComment && stream.eatSpace()) {
           return null;
         }
-        const style = state.tokenize(stream, state);
+        const style = state.tokenize(stream, state) ?? null;
         if (type === 'comment') {
           return style;
         }

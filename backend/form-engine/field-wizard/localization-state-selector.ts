@@ -13,9 +13,14 @@
 
 import DocumentService from '@typo3/core/document-service';
 import RegularEvent from '@typo3/core/event/regular-event';
+import type flatpickr from 'flatpickr';
 
 enum States {
   CUSTOM = 'custom',
+}
+
+interface DateTimePickerInputElement extends HTMLInputElement {
+  _flatpickr?: flatpickr.Instance;
 }
 
 class LocalizationStateSelector {
@@ -31,7 +36,7 @@ class LocalizationStateSelector {
   private registerEventHandler(fieldName: string): void {
     new RegularEvent('change', (e: Event): void => {
       const target = e.target as HTMLInputElement;
-      const input: HTMLInputElement = target.closest('.t3js-formengine-field-item')?.querySelector('[data-formengine-input-name]');
+      const input = target.closest('.t3js-formengine-field-item')?.querySelector<DateTimePickerInputElement>('[data-formengine-input-name]');
       if (!input) {
         return;
       }
@@ -50,17 +55,36 @@ class LocalizationStateSelector {
         input.disabled = false;
       } else {
         if (lastState === States.CUSTOM) {
-          target.closest('.t3js-l10n-state-container')
-            .querySelector<HTMLElement>('.t3js-l10n-state-custom')
+          target.closest('.t3js-l10n-state-container')!
+            .querySelector<HTMLElement>('.t3js-l10n-state-custom')!
             .dataset.originalLanguageValue = input.value;
         }
         input.disabled = true;
       }
 
-      input.value = target.dataset.originalLanguageValue;
+      input.value = target.dataset.originalLanguageValue!;
+      this.synchronizeDateTimePicker(input);
       input.dispatchEvent(new Event('change'));
       input.dataset.lastL10nState = target.value;
     }).delegateTo(document, '.t3js-l10n-state-container input[type="radio"][name="' + fieldName + '"]');
+  }
+
+  /**
+   * The date time picker renders its own visible input, which needs to follow the state and value of the original input
+   */
+  private synchronizeDateTimePicker(input: DateTimePickerInputElement): void {
+    const dateTimePicker = input._flatpickr;
+    if (dateTimePicker === undefined) {
+      return;
+    }
+    if (dateTimePicker.altInput instanceof HTMLInputElement) {
+      dateTimePicker.altInput.disabled = input.disabled;
+    }
+    if (input.value === '') {
+      dateTimePicker.clear(false);
+    } else {
+      dateTimePicker.setDate(input.value, false);
+    }
   }
 }
 

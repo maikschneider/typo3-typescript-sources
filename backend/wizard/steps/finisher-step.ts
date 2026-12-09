@@ -32,7 +32,7 @@ export class FinisherStep implements WizardStepInterface {
   readonly title = wizardLabels.get('step.finisher.title');
   readonly autoAdvance = false;
 
-  public resetButtonTitle: string = null;
+  public resetButtonTitle: string | null = null;
   public hasError = false;
 
   private finisherInstance: FinisherInterface | null = null;
@@ -85,6 +85,7 @@ export class FinisherStep implements WizardStepInterface {
 
     // Use the task's render method to show loading, error, or success
     return this.task.render({
+      initial: () => this.wizard.renderLoader(wizardLabels.get('wizard.status.pending.message')),
       pending: () => this.wizard.renderLoader(wizardLabels.get('wizard.status.pending.message')),
       error: (error: unknown) => {
         this.hasError = true;
@@ -97,8 +98,9 @@ export class FinisherStep implements WizardStepInterface {
           return this.wizard.renderError(wizardLabels.get('wizard.status.error.message'), result.errors);
         }
 
-        if (result?.finisher?.data?.resetButtonTitle) {
-          this.resetButtonTitle = String(result?.finisher?.data?.resetButtonTitle);
+        const resetButtonTitle = result.finisher.data.resetButtonTitle;
+        if (typeof resetButtonTitle === 'string' && resetButtonTitle !== '') {
+          this.resetButtonTitle = resetButtonTitle;
         }
 
         // Load and render the finisher with the result data

@@ -43,7 +43,7 @@ export interface ResultItemActionInterface {
 
 @customElement('typo3-backend-live-search-result-item')
 export class Item extends LitElement {
-  @property({ type: Object, attribute: false }) resultItem: ResultItemInterface;
+  @property({ type: Object, attribute: false }) resultItem!: ResultItemInterface;
 
   public override connectedCallback(): void {
     super.connectedCallback();
@@ -72,7 +72,7 @@ export class Item extends LitElement {
 
   private onFocus(e: Event) {
     const target = e.target as HTMLElement;
-    target.parentElement.querySelector('.active')?.classList.remove('active');
+    target.parentElement!.querySelector('.active')?.classList.remove('active');
     target.classList.add('active');
   }
 }

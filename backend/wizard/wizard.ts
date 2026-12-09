@@ -40,9 +40,9 @@ export type DataStore = object;
 @customElement('typo3-backend-wizard')
 export class Wizard<TDataStore extends DataStore = DataStore> extends LitElement {
   @property({ type: Array, attribute: false }) steps: WizardStepInterface[] = [];
-  @property({ type: String, attribute: 'confirm-button-label' }) confirmButtonLabel: string;
+  @property({ type: String, attribute: 'confirm-button-label' }) confirmButtonLabel: string = '';
   @property({ type: Boolean, attribute: 'skip-summary' }) skipSummary: boolean = false;
-  @property({ type: Object, attribute: false }) submissionService: SubmissionServiceInterface;
+  @property({ type: Object, attribute: false }) submissionService: SubmissionServiceInterface | undefined;
 
   @state() protected currentStepIndex: number = 0;
   @state() protected currentStep!: WizardStepInterface;
@@ -78,7 +78,7 @@ export class Wizard<TDataStore extends DataStore = DataStore> extends LitElement
   }
 
   public getStoreData<T extends keyof TDataStore>(key: T): NoInfer<TDataStore[T]> {
-    return this.dataStore[key] ?? null;
+    return this.dataStore[key];
   }
 
   public setStoreData<T extends keyof TDataStore>(key: T, value: NoInfer<TDataStore[T]>): void {
@@ -184,7 +184,7 @@ export class Wizard<TDataStore extends DataStore = DataStore> extends LitElement
         new FinisherStep(this, this.submissionService),
       ];
 
-      this.progressTracker.requestUpdate();
+      this.progressTracker!.requestUpdate();
       if (!this.currentStep) {
         this.currentStep = this.allSteps[this.currentStepIndex];
       }

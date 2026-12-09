@@ -44,11 +44,11 @@ export class LabelProvider<LabelParameterMap extends Record<string, NamedParamet
     key: K,
     args?: Readonly<TemplatedParameters<LabelParameterMap[K], never>>,
   ): string {
-    const res = this.render<K, never>(key, args);
+    const res = this.render<K, never>(key, args!);
     return Array.isArray(res) ? res.join('') : res;
   }
 
-  public render<K extends keyof LabelParameterMap, T extends object|never>(
+  public render<K extends keyof LabelParameterMap, T extends object>(
     key: K,
     args: Readonly<TemplatedParameters<LabelParameterMap[K], T>>,
   ): string | T | Array<string | T> {
@@ -132,7 +132,7 @@ function createFormatter(label: string): IntlMessageFormat {
 const formatters: Formatters = {
   getNumberFormat: memoize('number', (locale?: string | string[], opts?: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, opts)),
   getDateTimeFormat: memoize('datetime', (locale?: Intl.LocalesArgument, opts?: Intl.DateTimeFormatOptions) => {
-    const { dateStyle, timeStyle, timeZone } = opts;
+    const { dateStyle, timeStyle, timeZone } = opts ?? {};
 
     // Apply configured TYPO3 date format to the "medium" preset
     if (configuredFormats && (

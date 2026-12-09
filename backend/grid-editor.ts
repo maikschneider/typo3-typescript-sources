@@ -26,7 +26,7 @@ import wizardLabels from '~labels/core.wizards';
 import commonLabels from '~labels/core.common';
 import altDocLabels from '~labels/backend.alt_doc';
 
-type Cell = { spanned: number, rowspan: number, colspan: number, name: string, colpos: string, column: number, identifier: string, slideMode: SlideModes, allowedContentTypes: string, disallowedContentTypes: string };
+type Cell = { spanned: number, rowspan: number, colspan: number, name: string, colpos: string, column: number | undefined, identifier: string, slideMode: SlideModes, allowedContentTypes: string, disallowedContentTypes: string };
 
 enum SlideModes {
   none = '',
@@ -48,7 +48,7 @@ export class GridEditor extends LitElement {
   @property({ type: Array }) protected data: any[] = [];
   @property({ type: Object }) protected codeMirrorConfig: Record<string, string> = {};
 
-  protected field: HTMLInputElement;
+  protected field!: HTMLInputElement;
   protected previewAreaRef: Ref<HTMLTextAreaElement> = createRef();
   protected codeMirrorRef: Ref<CodeMirrorElement> = createRef();
   protected defaultCell: Cell = { spanned: 0, rowspan: 1, colspan: 1, name: '', colpos: '', column: undefined, identifier: '', slideMode: SlideModes.none, allowedContentTypes: '', disallowedContentTypes: '' };
@@ -77,7 +77,7 @@ export class GridEditor extends LitElement {
 
   public override async connectedCallback(): Promise<void> {
     await DocumentService.ready();
-    this.field = document.querySelector('input[name="' + this.fieldName + '"]');
+    this.field = document.querySelector('input[name="' + this.fieldName + '"]')!;
 
     this.addVisibilityObserver(this);
     super.connectedCallback();
@@ -298,32 +298,32 @@ export class GridEditor extends LitElement {
       modal.hideModal();
     } else if (button.name === 'ok') {
       this.setName(
-        (modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-name')).value,
+        (modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-name')!).value,
         modal.userData.col,
         modal.userData.row,
       );
       this.setColumn(
-        parseInt((modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-colpos')).value, 10),
+        parseInt((modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-colpos')!).value, 10),
         modal.userData.col,
         modal.userData.row,
       );
       this.setIdentifier(
-        (modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-identifier')).value,
+        (modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-identifier')!).value,
         modal.userData.col,
         modal.userData.row,
       );
       this.setSlideMode(
-        (modal.querySelector<HTMLSelectElement>('.t3js-grideditor-field-slide-mode')).value,
+        (modal.querySelector<HTMLSelectElement>('.t3js-grideditor-field-slide-mode')!).value,
         modal.userData.col,
         modal.userData.row,
       );
       this.setAllowedContentTypes(
-        (modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-allowed-content-types')).value,
+        modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-allowed-content-types')!.value,
         modal.userData.col,
         modal.userData.row,
       );
       this.setDisallowedContentTypes(
-        (modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-disallowed-content-types')).value,
+        modal.querySelector<HTMLInputElement>('.t3js-grideditor-field-disallowed-content-types')!.value,
         modal.userData.col,
         modal.userData.row,
       );

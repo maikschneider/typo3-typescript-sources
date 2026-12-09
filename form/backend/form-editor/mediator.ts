@@ -36,17 +36,17 @@ import type {
 
 type ViewModel = typeof import('./view-model');
 
-let formEditorApp: FormEditor = null;
+let formEditorApp: FormEditor | null = null;
 
-let viewModel: ViewModel = null;
+let viewModel: ViewModel | null = null;
 
 
 function getFormEditorApp(): FormEditor {
-  return formEditorApp;
+  return formEditorApp!;
 }
 
 function getViewModel(): ViewModel {
-  return viewModel;
+  return viewModel!;
 }
 
 function getUtility(): Utility {
@@ -61,7 +61,7 @@ function getHelper(_configuration?: HelperConfiguration): typeof Helper {
   if (getUtility().isUndefinedOrNull(_configuration)) {
     return Helper.setConfiguration(getViewModel().getConfiguration());
   }
-  return Helper.setConfiguration(_configuration);
+  return Helper.setConfiguration(_configuration!);
 }
 
 function getCurrentlySelectedFormElement(): FormElement {
@@ -295,7 +295,9 @@ function subscribeEvents(): void {
       getViewModel().addAbstractViewValidationResults();
       getViewModel().showInspectorSidebar();
       getViewModel().renderInspectorEditors();
-      getViewModel().focusFirstInspectorInput();
+      getViewModel().focusInspectorSidebar();
+    } else {
+      getViewModel().showInspectorSidebar();
     }
   });
 
@@ -306,12 +308,27 @@ function subscribeEvents(): void {
     topic: string,
     [
       targetEvent,
-      modalConfiguration
+      modalConfiguration,
+      formElementIdentifierPath
     ]: readonly [
       'view/insertElements/perform/before' | 'view/insertElements/perform/after' | 'view/insertElements/perform/inside',
-      InsertElementsModalConfiguration
+      InsertElementsModalConfiguration,
+      string?
     ]
   ): void => {
+    // The insert handlers use the selected element as reference, so the
+    // element whose toolbar was clicked has to be selected first.
+    if (
+      formElementIdentifierPath
+      && getCurrentlySelectedFormElement().get('__identifierPath') !== formElementIdentifierPath
+    ) {
+      getFormEditorApp().setCurrentlySelectedFormElement(formElementIdentifierPath);
+      getViewModel().selectStructureNode();
+      getViewModel().renewStructure();
+      getViewModel().refreshSelectedElementItemsBatch();
+      getViewModel().addAbstractViewValidationResults();
+      getViewModel().renderInspectorEditors();
+    }
     if (getFormEditorApp().isRootFormElementSelected()) {
       getViewModel().selectPageBatch(0);
     }
@@ -334,7 +351,7 @@ function subscribeEvents(): void {
     if (getFormEditorApp().isRootFormElementSelected()) {
       getViewModel().selectPageBatch(0);
     }
-    getViewModel().showInsertElementsModal(targetEvent, modalConfiguration || undefined);
+    getViewModel().showInsertElementsModal(targetEvent, modalConfiguration! || undefined);
   });
 
   /**
@@ -497,7 +514,7 @@ function subscribeEvents(): void {
       getViewModel().addAbstractViewValidationResults();
       getViewModel().showInspectorSidebar();
       getViewModel().renderInspectorEditors();
-      getViewModel().focusFirstInspectorInput();
+      getViewModel().focusInspectorSidebar();
     }
   });
 
@@ -510,7 +527,7 @@ function subscribeEvents(): void {
   ): void => {
     const formElement = getFormEditorApp().getFormElementByIdentifierPath(formElementIdentifierPath);
     formElement.set('label', newLabel);
-    getViewModel().getStructure().setTreeNodeTitle(null, formElement);
+    getViewModel().getStructure().setTreeNodeTitle(null!, formElement);
     if(getCurrentlySelectedFormElement().get('__identifierPath') === formElementIdentifierPath) {
       getViewModel().renderInspectorEditors(formElementIdentifierPath);
     }

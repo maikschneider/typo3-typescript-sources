@@ -38,6 +38,22 @@ describe('@typo3/core/cache/dedupe-async-task', (): void => {
     expect(b).to.equal(1);
   });
 
+  it('rejects an abortable request with the reason of the failed task', async (): Promise<void> => {
+    const reason = new Error('task failed');
+    const task = async (): Promise<number> => {
+      throw reason;
+    };
+    const dedupe = new DedupeAsyncTask<number>();
+    let error: unknown;
+    try {
+      await dedupe.get('foo', task, new AbortController().signal);
+    } catch (e: unknown) {
+      error = e;
+    }
+
+    expect(error).to.equal(reason);
+  });
+
   describe('aborts requests', (): void => {
     const boolTask = async (signal: AbortSignal): Promise<boolean> => {
       await new Promise((resolve) => window.setTimeout(resolve, 0));
@@ -45,7 +61,7 @@ describe('@typo3/core/cache/dedupe-async-task', (): void => {
     };
 
     it('if all requests are aborted', async (): Promise<void> => {
-      let wasAborted: boolean;
+      let wasAborted = false;
       const task = async (signal: AbortSignal): Promise<void> => {
         await new Promise((resolve) => window.setTimeout(resolve, 0));
         wasAborted = signal.aborted;
@@ -93,7 +109,7 @@ describe('@typo3/core/cache/dedupe-async-task', (): void => {
 
       abortControllerA.abort();
 
-      let error: Error;
+      let error: Error | undefined;
       try {
         await aPromise;
       } catch (e: unknown) {
@@ -101,7 +117,7 @@ describe('@typo3/core/cache/dedupe-async-task', (): void => {
       }
       const b = await bPromise;
 
-      expect(error.name).to.equal('AbortError');
+      expect(error?.name).to.equal('AbortError');
       expect(b).to.be.true;
     });
 
@@ -111,14 +127,16 @@ describe('@typo3/core/cache/dedupe-async-task', (): void => {
       const abortControllerA = new AbortController();
       const aPromise = dedupe.get('foo', boolTask, abortControllerA.signal);
 
-      let a: boolean | null;
-      const aInBackground = aPromise.then((v) => a = v).catch((): void => a = null);
+      let a: boolean | null = null;
+      const aInBackground = aPromise.then((v) => a = v).catch((): void => {
+        a = null;
+      });
 
       const abortControllerB = new AbortController();
       const bPromise = dedupe.get('foo', boolTask, abortControllerB.signal);
 
       abortControllerB.abort('stop b!');
-      let b: boolean|null;
+      let b: boolean|null = null;
       try {
         b = await bPromise;
       } catch {
@@ -132,12 +150,29 @@ describe('@typo3/core/cache/dedupe-async-task', (): void => {
     });
 
 
+    it('with the reason given to the abort signal', async (): Promise<void> => {
+      const dedupe = new DedupeAsyncTask<boolean>();
+      const reason = new Error('stop');
+      const abortController = new AbortController();
+      const promise = dedupe.get('foo', boolTask, abortController.signal);
+
+      abortController.abort(reason);
+      let error: unknown;
+      try {
+        await promise;
+      } catch (e: unknown) {
+        error = e;
+      }
+
+      expect(error).to.equal(reason);
+    });
+
     it('if previous request already succeeded', async (): Promise<void> => {
       const dedupe = new DedupeAsyncTask<boolean>();
       const a = await dedupe.get('foo', boolTask);
       const abortControllerB = new AbortController();
       abortControllerB.abort();
-      let error: Error;
+      let error: Error | undefined;
       try {
         await dedupe.get('foo', boolTask, abortControllerB.signal);
       } catch (e: unknown) {
@@ -145,7 +180,7 @@ describe('@typo3/core/cache/dedupe-async-task', (): void => {
       }
 
       expect(a).to.be.true;
-      expect(error.name).to.equal('AbortError');
+      expect(error?.name).to.equal('AbortError');
     });
 
   });

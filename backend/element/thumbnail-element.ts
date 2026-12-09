@@ -27,11 +27,11 @@ type ThumbnailSizeType = typeof ThumbnailSize[keyof typeof ThumbnailSize];
 
 @customElement('typo3-backend-thumbnail')
 export class ThumbnailElement extends LitElement {
-  @property({ type: String, reflect: true }) url: string;
+  @property({ type: String, reflect: true }) url: string = '';
   @property({ type: String, reflect: true }) size: ThumbnailSizeType = ThumbnailSize.default;
   @property({ type: Boolean, reflect: true }) keepAspectRatio: boolean = false;
-  @property({ type: Number, reflect: true }) width: number;
-  @property({ type: Number, reflect: true }) height: number;
+  @property({ type: Number, reflect: true }) width: number = 0;
+  @property({ type: Number, reflect: true }) height: number = 0;
 
   private readonly thumbnailTask = new Task(this, {
     task: async ([url, size, keepAspectRatio, width, height]): Promise<TemplateResult> => {
@@ -56,7 +56,7 @@ export class ThumbnailElement extends LitElement {
 
       await new Promise<void>(((resolve, reject) => {
         img.onload = () => resolve();
-        img.onerror = () => reject();
+        img.onerror = () => reject(new Error('Thumbnail could not be loaded'));
       }));
       return html`${img}`;
     },
@@ -69,7 +69,8 @@ export class ThumbnailElement extends LitElement {
 
   protected override render(): TemplateResult | symbol {
     return this.thumbnailTask.render({
-      pending: () => html`<typo3-backend-spinner size=${this.size}></typo3-backend-size>`,
+      initial: () => html`<typo3-backend-spinner size=${this.size}></typo3-backend-spinner>`,
+      pending: () => html`<typo3-backend-spinner size=${this.size}></typo3-backend-spinner>`,
       complete: (markup) => html`${markup}`,
       error: () => html`<typo3-backend-icon identifier="default-not-found" size="small"></typo3-backend-icon>`
     });

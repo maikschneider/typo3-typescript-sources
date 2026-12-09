@@ -22,14 +22,14 @@ import Modal from '@typo3/backend/modal';
  * @exports @typo3/backend/setup-module
  */
 class SetupModule {
-  private avatarWindowRef: Window;
+  private avatarWindowRef: Window | null = null;
 
   constructor() {
     new RegularEvent('setup:confirmation:response', SetupModule.handleConfirmationResponse)
       .delegateTo(document, '[data-event-name="setup:confirmation:response"]');
     new RegularEvent('click', (e: Event, element: HTMLElement): void => {
       const clickEvent = new CustomEvent(
-        element.dataset.eventName, {
+        element.dataset.eventName ?? '', {
           bubbles: true,
           detail: { payload: element.dataset.eventPayload }
         });
@@ -39,10 +39,10 @@ class SetupModule {
       .forEach((fieldElement): void => {
         const fieldName = fieldElement.dataset.setupAvatarField;
         const clearElement = document.getElementById('clear_button_' + fieldName);
-        const addElement = document.getElementById('add_button_' + fieldName);
+        const addElement = document.getElementById('add_button_' + fieldName)!;
 
-        addElement.addEventListener('click', (): void => this.avatarOpenFileBrowser(addElement.dataset.setupAvatarUrl));
-        clearElement?.addEventListener('click', (): void => this.avatarClearExistingImage(fieldName));
+        addElement.addEventListener('click', (): void => this.avatarOpenFileBrowser(addElement.dataset.setupAvatarUrl!));
+        clearElement?.addEventListener('click', (): void => this.avatarClearExistingImage(fieldName!));
       });
     if (document.querySelector('[data-setup-avatar-field]') !== null) {
       this.initializeMessageListener();
@@ -53,9 +53,9 @@ class SetupModule {
     if (evt.detail.result && evt.detail.payload === 'resetConfiguration') {
       Client.unsetByPrefix('');
 
-      const input: HTMLInputElement = document.querySelector('#setValuesToDefault');
+      const input = document.querySelector<HTMLInputElement>('#setValuesToDefault')!;
       input.value = '1';
-      input.form.submit();
+      input.form!.submit();
     }
   }
 
@@ -110,8 +110,8 @@ class SetupModule {
     const addElement = document.getElementById('add_button_' + fieldName);
 
     fieldElement.value = fileUid;
-    addElement.classList.remove('btn-default');
-    addElement.classList.add('btn-info');
+    addElement!.classList.remove('btn-default');
+    addElement!.classList.add('btn-info');
     if (this.avatarWindowRef instanceof Window && !this.avatarWindowRef.closed) {
       this.avatarWindowRef.close();
       this.avatarWindowRef = null;

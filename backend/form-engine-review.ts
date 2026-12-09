@@ -90,7 +90,7 @@ export class FormEngineReview {
    * Checks if fields have failed validation. In such case, the markup is rendered and the toggle button is unlocked.
    */
   private checkForReviewableField(): void {
-    const toggleButton: HTMLElement = document.querySelector('.' + this.toggleButtonClass);
+    const toggleButton = document.querySelector<HTMLElement>('.' + this.toggleButtonClass)!;
     if (toggleButton === null) {
       return;
     }
@@ -145,16 +145,20 @@ export class FormEngineReview {
         const tabContainer = document.querySelector(selector`[aria-controls="${ref.id}"]`);
         Tab.show(tabContainer as HTMLElement);
       }
-      ref = ref.parentElement;
+      ref = ref.parentElement!;
     }
 
     // Check if the field is visible to the user. If this is the case, the field will be focussed, triggering a scroll
     // to the input field. If checkVisibility() returns false, the input field is not visible, therefore scroll the
-    // field container into the view instead.
+    // field container into the view instead and focus the visible input of a date field, which replaces the hidden one.
     if (inputField.checkVisibility()) {
       inputField.focus();
     } else {
       DomHelper.scrollIntoViewIfNeeded(fieldContainer);
+      const datepickerInput = fieldContainer.querySelector<HTMLInputElement>('input[data-formengine-datepicker-real-input-name]');
+      if (datepickerInput !== null) {
+        datepickerInput.focus();
+      }
     }
   }
 }

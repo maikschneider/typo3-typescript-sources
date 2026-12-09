@@ -28,7 +28,7 @@ import { selector } from '@typo3/core/literals';
  * https://developer.mozilla.org/en-US/docs/Web/Web_Components/Using_custom_elements
  */
 class PasswordElement extends HTMLElement {
-  private element: HTMLInputElement = null;
+  private element: HTMLInputElement | null = null;
   private passwordPolicyInfo: HTMLElement|null = null;
   private passwordPolicySet: boolean = false;
 
@@ -57,12 +57,12 @@ class PasswordElement extends HTMLElement {
 
   private registerEventHandler(): void {
     if (this.passwordPolicySet && this.passwordPolicyInfo !== null) {
-      this.element.addEventListener('focusin', (): void => {
-        this.passwordPolicyInfo.classList.remove('hidden');
+      this.element!.addEventListener('focusin', (): void => {
+        this.passwordPolicyInfo!.classList.remove('hidden');
       });
 
-      this.element.addEventListener('focusout', (): void => {
-        this.passwordPolicyInfo.classList.add('hidden');
+      this.element!.addEventListener('focusout', (): void => {
+        this.passwordPolicyInfo!.classList.add('hidden');
       });
     }
   }

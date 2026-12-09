@@ -17,7 +17,7 @@
  */
 export default abstract class AbstractClientStorage {
   protected keyPrefix: string = 't3-';
-  protected storage: Storage = null;
+  protected storage: Storage | null = null;
 
   public get(key: string): string|null {
     if (this.storage === null) {
@@ -58,7 +58,7 @@ export default abstract class AbstractClientStorage {
     prefix = this.keyPrefix + prefix;
     Object.keys(this.storage)
       .filter((key) => key.startsWith(prefix))
-      .forEach((key) => this.storage.removeItem(key));
+      .forEach((key) => this.storage!.removeItem(key));
   }
 
   public clear(): void {

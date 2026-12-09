@@ -21,12 +21,12 @@ class WindowManager {
   private windows: {[key: string]: Window} = {};
 
   // alias for `localOpen`
-  public open(...params: Parameters<WindowManager['_localOpen']>): Window {
+  public open(...params: Parameters<WindowManager['_localOpen']>): Window | null {
     return this._localOpen.apply(null, params);
   }
 
   // @todo Not implemented, yet
-  public globalOpen(...params: Parameters<WindowManager['_localOpen']>): Window {
+  public globalOpen(...params: Parameters<WindowManager['_localOpen']>): Window | null {
     return this._localOpen.apply(null, params);
   }
 
@@ -62,9 +62,9 @@ class WindowManager {
       return existingWindow;
     }
     const newWindow = window.open(uri, windowName, windowFeatures);
-    this.windows[windowName] = newWindow;
+    this.windows[windowName] = newWindow!;
     if (switchFocus) {
-      newWindow.focus();
+      newWindow!.focus();
     }
     return newWindow;
   }

@@ -36,7 +36,7 @@ export interface AjaxDispatcherResponse {
 }
 
 export class AjaxDispatcher {
-  private readonly objectGroup: string = null;
+  private readonly objectGroup: string | null = null;
 
   constructor(objectGroup: string) {
     this.objectGroup = objectGroup;
@@ -54,7 +54,7 @@ export class AjaxDispatcher {
       return TYPO3.settings.ajaxUrls[routeName];
     }
 
-    throw 'Undefined endpoint for route "' + routeName + '"';
+    throw new Error('Undefined endpoint for route "' + routeName + '"');
   }
 
   public send<T extends AjaxDispatcherResponse = AjaxDispatcherResponse>(request: AjaxRequest, params: Array<string>): Promise<T> {
@@ -84,13 +84,13 @@ export class AjaxDispatcher {
     return body;
   }
 
-  private getContext(): Context {
-    let context: Context;
+  private getContext(): Context | undefined {
+    let context: Context | undefined;
 
-    if (typeof TYPO3.settings.FormEngineInline.config[this.objectGroup] !== 'undefined'
-      && typeof TYPO3.settings.FormEngineInline.config[this.objectGroup].context !== 'undefined'
+    if (typeof TYPO3.settings.FormEngineInline.config[this.objectGroup!] !== 'undefined'
+      && typeof TYPO3.settings.FormEngineInline.config[this.objectGroup!].context !== 'undefined'
     ) {
-      context = TYPO3.settings.FormEngineInline.config[this.objectGroup].context;
+      context = TYPO3.settings.FormEngineInline.config[this.objectGroup!].context;
     }
 
     return context;
@@ -104,7 +104,7 @@ export class AjaxDispatcher {
     }
 
     if (json.stylesheetFiles) {
-      document.querySelector('head').append(
+      document.querySelector('head')!.append(
         ...json.stylesheetFiles.filter(file => file).map(file => {
           const element = document.createElement('link');
           element.rel = 'stylesheet';

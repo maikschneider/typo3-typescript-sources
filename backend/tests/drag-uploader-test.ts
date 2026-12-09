@@ -81,7 +81,7 @@ describe('@typo3/backend/drag-uploader', (): void => {
   };
 
   const chooseAction = (fileName: string, action: string): void => {
-    const select = modal.querySelector<HTMLSelectElement>(`.t3js-actions[data-override="${existingFileNames.indexOf(fileName)}"]`);
+    const select = modal!.querySelector<HTMLSelectElement>(`.t3js-actions[data-override="${existingFileNames.indexOf(fileName)}"]`)!;
     select.value = action;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -89,7 +89,7 @@ describe('@typo3/backend/drag-uploader', (): void => {
   const clickModalButton = async (name: string): Promise<void> => {
     const button = document.createElement('button');
     button.name = name;
-    modal.append(button);
+    modal!.append(button);
     button.dispatchEvent(new CustomEvent('button.clicked', { bubbles: true }));
     await new Promise((resolve): number => window.setTimeout(resolve, 0));
   };
@@ -130,7 +130,7 @@ describe('@typo3/backend/drag-uploader', (): void => {
 
     fetchStub = stub(window, 'fetch').callsFake(async (input: RequestInfo | URL): Promise<Response> => {
       const fileName = new URL(input instanceof Request ? input.url : String(input), window.location.href).searchParams.get('fileName');
-      const existingFile = existingFileNames.includes(fileName)
+      const existingFile = existingFileNames.includes(fileName!)
         ? { uid: 1, name: fileName, thumbUrl: '', icon: '', size: 1, mtime: 0 }
         : {};
       return new Response(JSON.stringify(existingFile), { headers: { 'Content-Type': 'application/json' } });
@@ -150,12 +150,12 @@ describe('@typo3/backend/drag-uploader', (): void => {
       modal = document.createElement('div') as unknown as ModalElement;
       modal.append(configuration.content as HTMLElement);
       modal.hideModal = (): void => {
-        modal.dispatchEvent(new CustomEvent('typo3-modal-hidden'));
+        modal!.dispatchEvent(new CustomEvent('typo3-modal-hidden'));
       };
       container.append(modal);
       return modal;
     });
-    dismissStub = stub(Modal, 'dismiss').callsFake((): void => modal.hideModal());
+    dismissStub = stub(Modal, 'dismiss').callsFake((): void => modal!.hideModal());
     // Answers the module import of the top level window, the uploader loads the datetime element for the modal
     document.addEventListener('typo3:import-javascript-module', provideModuleImport);
 
@@ -254,7 +254,7 @@ describe('@typo3/backend/drag-uploader', (): void => {
 
   it('finishes the upload when the modal is closed without a choice', async (): Promise<void> => {
     await upload([], ['existing.txt']);
-    modal.hideModal();
+    modal!.hideModal();
     await new Promise((resolve): number => window.setTimeout(resolve, 0));
 
     expect(infoStub.callCount).to.equal(0);
@@ -276,6 +276,53 @@ describe('@typo3/backend/drag-uploader', (): void => {
     expect(errorStub.callCount).to.equal(1);
     expect(fetchStub.callCount).to.equal(0);
     expect(container.querySelectorAll('.upload-queue-item').length).to.equal(0);
+  });
+
+  it('announces the start of an upload to the elements around the uploader', async (): Promise<void> => {
+    let uploadStartedCount = 0;
+    container.addEventListener('typo3:drag-uploader:upload-started', (): void => {
+      uploadStartedCount++;
+    });
+
+    await upload(['first.txt', 'second.txt']);
+
+    expect(uploadStartedCount).to.equal(1);
+    expect(uploadFinishedCount).to.equal(0);
+  });
+
+  it('announces the end of an upload to the elements around the uploader', async (): Promise<void> => {
+    let uploadFinishedAroundUploaderCount = 0;
+    container.addEventListener('typo3:drag-uploader:upload-finished', (): void => {
+      uploadFinishedAroundUploaderCount++;
+    });
+
+    await upload(['file.txt']);
+    await respond(0, 200, successResponse('file.txt'));
+
+    expect(uploadFinishedAroundUploaderCount).to.equal(1);
+    expect(uploadFinishedCount).to.equal(1);
+  });
+
+  it('finishes the upload when the existence check of a file fails', async (): Promise<void> => {
+    fetchStub.callsFake(async (): Promise<Response> => {
+      throw new TypeError('Failed to fetch');
+    });
+
+    await createUploader().processFiles([new File(['x'], 'file.txt')]);
+    await waitUntil((): boolean => uploadFinishedCount === 1);
+
+    expect(uploadRequests().length).to.equal(0);
+  });
+
+  it('does not announce an upload when no file can be uploaded', async (): Promise<void> => {
+    let uploadStartedCount = 0;
+    container.addEventListener('typo3:drag-uploader:upload-started', (): void => {
+      uploadStartedCount++;
+    });
+
+    await createUploader().processFiles([createFolder('folder')]);
+
+    expect(uploadStartedCount).to.equal(0);
   });
 
   it('uploads an empty file', async (): Promise<void> => {

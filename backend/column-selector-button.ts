@@ -51,8 +51,8 @@ enum SelectorActions {
  */
 @customElement('typo3-backend-column-selector-button')
 export class ColumnSelectorButton extends PseudoButtonLitElement {
-  @property({ type: String, attribute: 'data-url' }) modalUrl: string;
-  @property({ type: String, attribute: 'data-target' }) modalTarget: string;
+  @property({ type: String, attribute: 'data-url' }) modalUrl: string = '';
+  @property({ type: String, attribute: 'data-target' }) modalTarget: string = '';
   @property({ type: String, attribute: 'data-title' }) modalTitle: string = 'Show columns';
   @property({ type: String, attribute: 'data-button-ok' }) buttonOk: string = listLabels.get('button.ok');
   @property({ type: String, attribute: 'data-button-close' }) buttonClose: string = listLabels.get('button.close');
@@ -104,7 +104,7 @@ export class ColumnSelectorButton extends PseudoButtonLitElement {
    * @private
    */
   private static isColumnHidden(column: HTMLInputElement): boolean {
-    return column.closest(Selectors.columnsContainerSelector)?.classList.contains('hidden');
+    return column.closest(Selectors.columnsContainerSelector)?.classList.contains('hidden') ?? false;
   }
 
   /**
@@ -117,9 +117,9 @@ export class ColumnSelectorButton extends PseudoButtonLitElement {
    */
   private static filterColumns(columnsFilter: HTMLInputElement, columns: NodeListOf<HTMLInputElement>): void {
     columns.forEach((column) => {
-      const columnContainer: HTMLDivElement = column.closest(Selectors.columnsContainerSelector);
+      const columnContainer = column.closest<HTMLDivElement>(Selectors.columnsContainerSelector)!;
       if (!column.disabled && columnContainer !== null) {
-        const filterValue: string = columnContainer.querySelector('.form-check-label')?.textContent;
+        const filterValue: string = columnContainer.querySelector('.form-check-label')?.textContent ?? '';
         if (filterValue && filterValue.length) {
           columnContainer.classList.toggle(
             'hidden',
@@ -204,10 +204,10 @@ export class ColumnSelectorButton extends PseudoButtonLitElement {
     });
 
     const columns: NodeListOf<HTMLInputElement> = currentModal.querySelectorAll(Selectors.columnsSelector);
-    const columnsFilter: HTMLInputElement = currentModal.querySelector(Selectors.columnsFilterSelector);
-    const columnsSelectorActions: HTMLDivElement = currentModal.querySelector(Selectors.columnsSelectorActionsSelector);
-    const selectAll: HTMLButtonElement = columnsSelectorActions.querySelector('button[data-action="' + SelectorActions.all + '"]');
-    const selectNone: HTMLButtonElement = columnsSelectorActions.querySelector('button[data-action="' + SelectorActions.none + '"]');
+    const columnsFilter = currentModal.querySelector<HTMLInputElement>(Selectors.columnsFilterSelector)!;
+    const columnsSelectorActions = currentModal.querySelector<HTMLDivElement>(Selectors.columnsSelectorActionsSelector)!;
+    const selectAll = columnsSelectorActions.querySelector<HTMLButtonElement>('button[data-action="' + SelectorActions.all + '"]')!;
+    const selectNone = columnsSelectorActions.querySelector<HTMLButtonElement>('button[data-action="' + SelectorActions.none + '"]')!;
 
     if (!columns.length || columnsFilter === null || selectAll === null || selectNone === null) {
       // Return in case required elements do not exist in the modal content

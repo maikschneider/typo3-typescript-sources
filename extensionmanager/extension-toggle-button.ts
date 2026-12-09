@@ -13,6 +13,7 @@
 
 import { html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import LoginRefresh from '@typo3/backend/login-refresh';
 import Modal from '@typo3/backend/modal';
 import Notification from '@typo3/backend/notification';
 import Severity from '@typo3/backend/severity';
@@ -34,6 +35,28 @@ interface CheckResponse {
 }
 
 /**
+ * A request with an expired backend session is redirected to the login form,
+ * which fetch() follows silently: the response is HTML instead of JSON.
+ * Returns null in that case, so callers can ask for a new login instead of failing silently.
+ */
+async function resolveJsonResponse<T>(response: AjaxResponse): Promise<T | null> {
+  const raw = response.raw();
+  if (raw.redirected || !(raw.headers.get('Content-Type') ?? '').startsWith('application/json')) {
+    return null;
+  }
+  return await response.resolve() as T;
+}
+
+/**
+ * The backend checks for an expired session only once a minute, so a click can be faster
+ * (e.g. in a restored browser window). Show the login form right away; after logging in,
+ * the user can repeat the action without reloading the page.
+ */
+function requestLogin(): void {
+  LoginRefresh.showLoginForm();
+}
+
+/**
  * Module: @typo3/extensionmanager/extension-toggle-button
  *
  * Web component that renders an activate/deactivate button for extensions.
@@ -50,9 +73,9 @@ interface CheckResponse {
 export class ExtensionToggleButton extends LitElement {
   private static readonly focusSessionKey: string = 'extensionManager.focusExtension';
 
-  @property({ type: String, attribute: 'check-url' }) checkUrl: string;
-  @property({ type: String }) url: string;
-  @property({ type: String, attribute: 'extension-key' }) extensionKey: string;
+  @property({ type: String, attribute: 'check-url' }) checkUrl: string = '';
+  @property({ type: String }) url: string = '';
+  @property({ type: String, attribute: 'extension-key' }) extensionKey: string = '';
   @property({ type: Boolean }) installed: boolean = false;
   @property({ type: String }) label: string = '';
   @property({ type: Boolean, attribute: 'show-label' }) showLabel: boolean = false;
@@ -105,8 +128,12 @@ export class ExtensionToggleButton extends LitElement {
 
     new AjaxRequest(this.checkUrl).post({}).then(
       async (response: AjaxResponse): Promise<void> => {
-        const data: CheckResponse = await response.resolve();
+        const data = await resolveJsonResponse<CheckResponse>(response);
         progressBar.done();
+        if (data === null) {
+          requestLogin();
+          return;
+        }
 
         if (data.error) {
           Notification.error(
@@ -162,7 +189,12 @@ export class ExtensionToggleButton extends LitElement {
 
     new AjaxRequest(this.url).post({}).then(
       async (response: AjaxResponse): Promise<void> => {
-        const data: ToggleResponse = await response.resolve();
+        const data = await resolveJsonResponse<ToggleResponse>(response);
+        if (data === null) {
+          progressBar.done();
+          requestLogin();
+          return;
+        }
         if (data.success) {
           onSuccess();
           return;

@@ -33,11 +33,11 @@ export class TsRefType {
 
   constructor(
     typeId: string,
-    extendsTypeId: string | null,
+    extendsTypeId: string | null | undefined,
     properties: Record<PropertyName, TsRefProperty>
   ) {
     this.typeId = typeId;
-    this.extends = extendsTypeId;
+    this.extends = extendsTypeId!;
     this.properties = properties;
   }
 }
@@ -56,8 +56,8 @@ export class TsRefProperty {
 
 export class TsRef {
   public typeTree: Record<TypeId, TsRefType> = {};
-  public doc: PlainDocData = null;
-  public cssClass: string;
+  public doc: PlainDocData | null = null;
+  public cssClass!: string;
 
   /**
    * Load available TypoScript reference
@@ -72,8 +72,8 @@ export class TsRef {
    * Build the TypoScript reference tree
    */
   public buildTree(): void {
-    for (const typeId of Object.keys(this.doc)) {
-      const arr = this.doc[typeId];
+    for (const typeId of Object.keys(this.doc!)) {
+      const arr = this.doc![typeId];
       this.typeTree[typeId] = new TsRefType(
         typeId,
         arr.extends || undefined,
@@ -100,7 +100,7 @@ export class TsRef {
     maxRecDepth: number
   ): void {
     if (maxRecDepth < 0) {
-      throw 'Maximum recursion depth exceeded while trying to resolve the extends in the TSREF!';
+      throw new Error('Maximum recursion depth exceeded while trying to resolve the extends in the TSREF!');
     }
     const exts = addFromTypeNames.split(',');
     for (let i = 0; i < exts.length; i++) {

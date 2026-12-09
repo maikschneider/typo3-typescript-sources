@@ -42,7 +42,7 @@ export class SelectTree extends Tree
   /**
    * Exclusive node which is currently selected
    */
-  @state() exclusiveSelectedNode: TreeNodeInterface = null;
+  @state() exclusiveSelectedNode: TreeNodeInterface | null = null;
 
   constructor() {
     super();
@@ -139,8 +139,8 @@ export class SelectTree extends Tree
       return;
     }
     const parent = this.nodes.find((searchNode) => searchNode.identifier === node.__parents.at(-1));
-    parent.__hidden = false;
-    parent.__expanded = true;
+    parent!.__hidden = false;
+    parent!.__expanded = true;
     this.showParents(parent);
   }
 
@@ -151,6 +151,10 @@ export class SelectTree extends Tree
    */
   protected override isNodeSelectable(node: TreeNodeInterface): boolean {
     return !this.settings.readOnlyMode && this.settings.unselectableElements.indexOf(node.identifier) === -1;
+  }
+
+  protected override isMultiSelectable(): boolean {
+    return Number(this.settings.validation?.maxItems) !== 1;
   }
 
   /**

@@ -23,11 +23,11 @@ interface ClipboardItem {
  * Handles the "Insert clipboard" field control that pastes the clipboard into a "group" field
  */
 class InsertClipboard {
-  private controlElement: HTMLElement = null;
+  private controlElement: HTMLElement | null = null;
 
   constructor(controlElementId: string) {
     DocumentService.ready().then((): void => {
-      this.controlElement = document.querySelector<HTMLElement>(controlElementId);
+      this.controlElement = document.querySelector<HTMLElement>(controlElementId)!;
       this.controlElement.addEventListener('click', this.registerClickHandler);
     });
   }
@@ -38,8 +38,8 @@ class InsertClipboard {
   private readonly registerClickHandler = (e: Event): void => {
     e.preventDefault();
 
-    const assignedElement: string = this.controlElement.dataset.element;
-    const clipboardItems: Array<ClipboardItem> = JSON.parse(this.controlElement.dataset.clipboardItems);
+    const assignedElement: string = this.controlElement!.dataset.element!;
+    const clipboardItems: Array<ClipboardItem> = JSON.parse(this.controlElement!.dataset.clipboardItems ?? '');
 
     for (const item of clipboardItems) {
       FormEngine.setSelectOptionFromExternalSource(assignedElement, item.value, item.title, item.title);

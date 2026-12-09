@@ -31,7 +31,7 @@ enum Format {
  * https://developer.mozilla.org/en-US/docs/Web/Web_Components/Using_custom_elements
  */
 export class ValueSlider extends HTMLElement {
-  private valueSlider: HTMLInputElement = null;
+  private valueSlider: HTMLInputElement | null = null;
 
   public async connectedCallback(): Promise<void> {
     if (this.valueSlider !== null) {
@@ -58,7 +58,7 @@ export class ValueSlider extends HTMLElement {
    * @param {HTMLInputElement} element
    */
   private updateValue(element: HTMLInputElement): void {
-    const foreignField = document.querySelector<HTMLInputElement>(this.getAttribute('linked-field'));
+    const foreignField = document.querySelector<HTMLInputElement>(this.getAttribute('linked-field')!)!;
     foreignField.value = element.value;
     foreignField.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
   }

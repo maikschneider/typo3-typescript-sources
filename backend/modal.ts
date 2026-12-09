@@ -148,14 +148,14 @@ export class ModalElement extends LitElement {
   @property({ type: Array, attribute: false }) buttons: Array<Button> = [];
   @property({ type: String, attribute: 'resize-identifier' }) resizeIdentifier: string = '';
 
-  @state() templateResultContent: TemplateResult | JQuery | Element | DocumentFragment = null;
-  @state() activeButton: Button = null;
-  @query('dialog', true) dialog: HTMLDialogElement;
+  @state() templateResultContent: TemplateResult | JQuery | Element | DocumentFragment | null = null;
+  @state() activeButton: Button | null = null;
+  @query('dialog', true) dialog!: HTMLDialogElement;
   @state() private modalWidth?: number;
   @state() private resizing: boolean = false;
 
-  public callback: ModalCallbackFunction = null;
-  public ajaxCallback: ModalCallbackFunction = null;
+  public callback: ModalCallbackFunction | null = null;
+  public ajaxCallback: ModalCallbackFunction | null = null;
 
   public userData: { [key: string]: any } = {};
 
@@ -410,14 +410,14 @@ export class ModalElement extends LitElement {
     return this.templateResultContent as TemplateResult;
   }
 
-  private renderModalBody(): TemplateResult | JQuery | Element | DocumentFragment {
+  private renderModalBody(): TemplateResult | JQuery | Element | DocumentFragment | null {
     if (this.type === Types.iframe) {
       const loadCallback = (e: Event) => {
         const iframe = e.currentTarget as HTMLIFrameElement;
-        if (iframe.contentDocument.title) {
-          this.modalTitle = iframe.contentDocument.title;
+        if (iframe.contentDocument!.title) {
+          this.modalTitle = iframe.contentDocument!.title;
         }
-        iframe.contentDocument.addEventListener('keydown', this.handleIframeKeydown);
+        iframe.contentDocument!.addEventListener('keydown', this.handleIframeKeydown);
       };
       return html`
         <iframe src="${this.content}" name="modal_frame" class="modal-iframe t3js-modal-iframe" @load=${loadCallback}></iframe>
@@ -440,8 +440,8 @@ export class ModalElement extends LitElement {
     const classes: ClassInfo = {
       ['btn']: true,
       [btnClass]: true,
-      ['t3js-active']: button.active,
-      ['disabled']: this.activeButton && this.activeButton !== button,
+      ['t3js-active']: button.active ?? false,
+      ['disabled']: this.activeButton !== null && this.activeButton !== button,
     };
     return html`
       <button class=${classMap(classes)}
@@ -480,7 +480,7 @@ export class ModalElement extends LitElement {
 
   private readonly handleIframeKeydown = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {
-      if (e.target instanceof e.view.window.HTMLInputElement && e.target.type === 'search') {
+      if (e.target instanceof e.view!.window.HTMLInputElement && e.target.type === 'search') {
         if (e.target.value === '') {
           this.requestClose();
         }
@@ -622,7 +622,7 @@ class Modal {
   public readonly positions: typeof Positions = Positions;
 
   // @todo: currentModal could be a getter method for the last element in this.instances
-  public currentModal: ModalElement = null;
+  public currentModal: ModalElement | null = null;
   private readonly instances: Array<ModalElement> = [];
 
   private readonly defaultConfiguration: Configuration = {
@@ -842,8 +842,8 @@ class Modal {
   }
 
   public setButtons(buttons: Array<Button>): ModalElement {
-    this.currentModal.buttons = buttons;
-    return this.currentModal;
+    this.currentModal!.buttons = buttons;
+    return this.currentModal!;
   }
 
   /**
@@ -860,17 +860,17 @@ class Modal {
       }
       const content = triggerElement.dataset.content || coreLabels.get('message.confirmation');
       let severity = SeverityEnum.notice;
-      if (triggerElement.dataset.severity in SeverityEnum) {
+      if (triggerElement.dataset.severity! in SeverityEnum) {
         const severityKey = triggerElement.dataset.severity as keyof typeof SeverityEnum;
         severity = SeverityEnum[severityKey];
       }
       let size = Sizes.default;
-      if (triggerElement.dataset.size in Sizes) {
+      if (triggerElement.dataset.size! in Sizes) {
         const sizeKey = triggerElement.dataset.size as keyof typeof Sizes;
         size = Sizes[sizeKey];
       }
       let position = Positions.center;
-      if (triggerElement.dataset.position in Positions) {
+      if (triggerElement.dataset.position! in Positions) {
         const positionKey = triggerElement.dataset.position as keyof typeof Positions;
         position = Positions[positionKey];
       }
@@ -879,7 +879,7 @@ class Modal {
       let url = triggerElement.dataset.url || null;
       if (url !== null) {
         const separator = url.includes('?') ? '&' : '?';
-        const params = new URLSearchParams(triggerElement.dataset).toString();
+        const params = new URLSearchParams(triggerElement.dataset as Record<string, string>).toString();
         url = url + separator + params;
       }
       this.advanced({
@@ -943,24 +943,24 @@ class Modal {
     const currentModal = document.createElement('typo3-backend-modal');
     const returnFocusTo = Modal.getFocusedElement(document);
 
-    currentModal.type = configuration.type;
+    currentModal.type = configuration.type!;
     if (typeof configuration.content === 'string') {
       currentModal.content = configuration.content;
     } else if (configuration.type === Types.default) {
       currentModal.type = Types.template;
-      currentModal.templateResultContent = configuration.content;
+      currentModal.templateResultContent = configuration.content ?? null;
     }
-    currentModal.severity = configuration.severity;
-    currentModal.variant = configuration.style;
+    currentModal.severity = configuration.severity!;
+    currentModal.variant = configuration.style!;
     currentModal.size = configuration.size;
-    currentModal.position = configuration.position;
-    currentModal.modalTitle = configuration.title;
-    currentModal.additionalCssClasses = configuration.additionalCssClasses;
+    currentModal.position = configuration.position!;
+    currentModal.modalTitle = configuration.title!;
+    currentModal.additionalCssClasses = configuration.additionalCssClasses!;
     currentModal.buttons = <Array<Button>>configuration.buttons;
-    currentModal.hideCloseButton = configuration.hideCloseButton;
-    currentModal.staticBackdrop = configuration.staticBackdrop;
-    currentModal.hideHeader = configuration.hideHeader;
-    currentModal.resizeIdentifier = configuration.resizeIdentifier;
+    currentModal.hideCloseButton = configuration.hideCloseButton!;
+    currentModal.staticBackdrop = configuration.staticBackdrop!;
+    currentModal.hideHeader = configuration.hideHeader!;
+    currentModal.resizeIdentifier = configuration.resizeIdentifier!;
     if (configuration.callback) {
       currentModal.callback = configuration.callback;
     }
@@ -1012,7 +1012,7 @@ class Modal {
   }
 }
 
-const remountAlertContainer = (modal: ModalElement | undefined) => {
+const remountAlertContainer = (modal: ModalElement | null | undefined) => {
   const alertContainer = document.querySelector<HTMLDivElement>('#alert-container');
   if (alertContainer) {
     const isOpen = alertContainer.matches(':popover-open');
@@ -1034,7 +1034,7 @@ const remountAlertContainer = (modal: ModalElement | undefined) => {
   }
 };
 
-let modalObject: Modal = null;
+let modalObject: Modal = null!;
 const topModal = topWindow.TYPO3?.Modal;
 if (topModal) {
   try {

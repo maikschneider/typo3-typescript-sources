@@ -32,10 +32,10 @@ enum Selectors {
  */
 @customElement('typo3-recordlist-record-download-button')
 export class RecordDownloadButton extends PseudoButtonLitElement {
-  @property({ type: String }) url: string;
-  @property({ type: String }) subject: string;
-  @property({ type: String }) ok: string;
-  @property({ type: String }) close: string;
+  @property({ type: String }) url: string = '';
+  @property({ type: String }) subject: string = '';
+  @property({ type: String }) ok: string = '';
+  @property({ type: String }) close: string = '';
 
   protected override buttonActivated(): void {
     this.showDownloadConfigurationModal();
@@ -69,8 +69,8 @@ export class RecordDownloadButton extends PseudoButtonLitElement {
         }
       ],
       ajaxCallback: (): void => {
-        const form: HTMLFormElement = modal.querySelector('form');
-        const formatSelect: HTMLSelectElement = modal.querySelector(Selectors.formatSelector);
+        const form = modal.querySelector<HTMLFormElement>('form')!;
+        const formatSelect = modal.querySelector<HTMLSelectElement>(Selectors.formatSelector)!;
         const formatOptions: NodeListOf<HTMLDivElement> = modal.querySelectorAll(Selectors.formatOptions);
 
         form?.addEventListener('submit', (): void => modal.hideModal());
