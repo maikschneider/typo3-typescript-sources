@@ -20,6 +20,7 @@ import '@typo3/workspaces/renderable/record-table';
 import '@typo3/backend/element/pagination';
 import Workspaces from './workspaces';
 import { default as Modal, type ModalElement } from '@typo3/backend/modal';
+import Notification from '@typo3/backend/notification';
 import Persistent from '@typo3/backend/storage/persistent';
 import Utility from '@typo3/backend/utility';
 import windowManager from '@typo3/backend/window-manager';
@@ -432,6 +433,7 @@ class Backend extends Workspaces {
           ]).then(async (response: AjaxResponse): Promise<void> => {
             const requestResponse = await response.resolve();
             modal.hideModal();
+            this.notifyActionErrors(requestResponse[0].result);
             this.renderWorkspaceInfos(requestResponse[1].result);
             Backend.refreshPageTree();
           });
@@ -708,13 +710,14 @@ class Backend extends Workspaces {
           text: labels.get('label_doaction_publish'),
           btnClass: 'btn-info',
           action: new DeferredAction(async (): Promise<void> => {
-            await this.sendRemoteRequest(
+            const response = await this.sendRemoteRequest(
               this.generateRemotePayloadBody('publishSingleRecord', [
                 row.dataset.table,
                 row.dataset.t3ver_oid,
                 row.dataset.uid,
               ]),
             );
+            this.notifyActionErrors((await response.resolve())[0].result);
             this.getWorkspaceInfos();
             Backend.refreshPageTree();
           }),
@@ -740,12 +743,13 @@ class Backend extends Workspaces {
           text: labels.get('label_doaction_' + selectedAction as 'label_doaction_publish'|'label_doaction_discard'),
           btnClass: 'btn-warning',
           action: new DeferredAction(async (): Promise<void> => {
-            await this.sendRemoteRequest(
+            const response = await this.sendRemoteRequest(
               this.generateRemotePayloadBody('executeSelectionAction', {
                 action: selectedAction,
                 selection: affectedRecords,
               }),
             );
+            this.notifyActionErrors((await response.resolve())[0].result);
             this.markedRecordsForMassAction = [];
             this.getWorkspaceInfos();
             Backend.refreshPageTree();
@@ -812,15 +816,17 @@ class Backend extends Workspaces {
 
     const sendRequestsUntilAllProcessed = async (response: AjaxResponse): Promise<void> => {
       const result = (await response.resolve())[0].result;
-      // Make sure to process all items
-      if (result.processed < result.total) {
+      if (!result.error && result.processed < result.total) {
         this.sendRemoteRequest(
           this.generateRemotePayloadBody(massAction, result),
         ).then(sendRequestsUntilAllProcessed);
-      } else {
-        this.getWorkspaceInfos();
-        Modal.dismiss();
+        return;
       }
+      if (result.error) {
+        Notification.error(labels.get('error.dispatch.title'), result.error);
+      }
+      this.getWorkspaceInfos();
+      Modal.dismiss();
     };
 
     const modal = Modal.advanced({
@@ -895,6 +901,7 @@ class Backend extends Workspaces {
           ]).then(async (response: AjaxResponse): Promise<void> => {
             const actionResponse = await response.resolve();
             modal.hideModal();
+            this.notifyActionErrors(actionResponse[0].result);
             this.renderWorkspaceInfos(actionResponse[1].result);
             Backend.refreshPageTree();
           });

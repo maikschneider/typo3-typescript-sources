@@ -16,12 +16,18 @@ import { SeverityEnum } from '@typo3/backend/enum/severity';
 import DocumentService from '@typo3/core/document-service';
 import Modal from '@typo3/backend/modal';
 import Utility from '@typo3/backend/utility';
+import { topLevelModuleImport } from '@typo3/backend/utility/top-level-module-import';
 import Workspaces from './workspaces';
 import ThrottleEvent from '@typo3/core/event/throttle-event';
 import '@typo3/workspaces/renderable/send-to-stage-form';
 import RegularEvent from '@typo3/core/event/regular-event';
 import { topDocument } from '@typo3/core/utility/top-window';
 import labels from '~labels/workspaces.messages';
+
+/**
+ * Stage ID for the publish execute action.
+ */
+const STAGE_PUBLISH_EXECUTE_ID = -20;
 
 enum Identifiers {
   topbar = '.t3js-workspace-topbar',
@@ -49,6 +55,11 @@ class Preview extends Workspaces {
 
   constructor() {
     super();
+
+    if (topDocument !== document) {
+      // The modal is rendered in the top level document, where the element must be registered as well
+      topLevelModuleImport('@typo3/workspaces/renderable/send-to-stage-form.js');
+    }
 
     DocumentService.ready().then((): void => {
       this.getElements();
@@ -162,8 +173,7 @@ class Preview extends Workspaces {
         ], Identifiers.topbar).then(async (response: AjaxResponse): Promise<void> => {
           modal.hideModal();
           this.renderStageButtons((await response.resolve())[1].result);
-          // Reloading live view IFRAME
-          this.elements.workspaceView.setAttribute('src', this.elements.workspaceView.getAttribute('src') ?? '');
+          this.reloadViews(this.elements.workspaceView);
         });
       }
     });
@@ -199,8 +209,7 @@ class Preview extends Workspaces {
         ], Identifiers.topbar).then(async (response: AjaxResponse): Promise<void> => {
           modal.hideModal();
           this.renderStageButtons((await response.resolve())[1].result);
-          // Reloading live view IFRAME
-          this.elements.workspaceView.setAttribute('src', this.elements.workspaceView.getAttribute('src') ?? '');
+          this.reloadViews(this.elements.liveView, this.elements.workspaceView);
         });
       }
     });
@@ -211,6 +220,7 @@ class Preview extends Workspaces {
    */
   private renderSendPageToStageWindow(e: Event, target: HTMLElement): void {
     const direction = target.dataset.direction;
+    const stageId = parseInt(target.dataset.stageId ?? '0', 10);
     let actionName;
 
     if (direction === 'prev') {
@@ -232,13 +242,18 @@ class Preview extends Workspaces {
         if (modalTarget.name === 'ok') {
           const serializedForm = Utility.convertFormToObject(modal.querySelector('form')!);
           serializedForm.affects = resolvedResponse[0].result.affects;
-          serializedForm.stageId = parseInt(target.dataset.stageId ?? '0', 10);
+          serializedForm.stageId = stageId;
           this.sendRemoteRequest([
             this.generateRemotePayloadBody('sendCollectionToStage', [serializedForm]),
             this.generateRemotePayloadBody('updateStageChangeButtons', [TYPO3.settings.Workspaces.id]),
           ], Identifiers.topbar).then(async (updateResponse: AjaxResponse): Promise<void> => {
+            const resolvedUpdateResponse = await updateResponse.resolve();
             modal.hideModal();
-            this.renderStageButtons((await updateResponse.resolve())[1].result);
+            this.notifyActionErrors(resolvedUpdateResponse[0].result);
+            this.renderStageButtons(resolvedUpdateResponse[1].result);
+            if (stageId === STAGE_PUBLISH_EXECUTE_ID) {
+              this.reloadViews(this.elements.liveView, this.elements.workspaceView);
+            }
           });
         }
       });
@@ -265,6 +280,24 @@ class Preview extends Workspaces {
     } else {
       this.elements.stageSliderContainer.style.display = 'none';
       this.elements.liveView.style.height = '';
+    }
+  }
+
+  /**
+   * Reloads the given views one after another, as concurrent requests fail
+   * with "database is locked" on SQLite while the caches are empty, see
+   * #111429. The live view does not exist for pages that are new in the
+   * workspace.
+   */
+  private async reloadViews(...views: Array<HTMLElement | null>): Promise<void> {
+    for (const view of views) {
+      if (view === null) {
+        continue;
+      }
+      await new Promise<void>((resolve): void => {
+        view.addEventListener('load', (): void => resolve(), { once: true });
+        view.setAttribute('src', view.getAttribute('src') ?? '');
+      });
     }
   }
 }
