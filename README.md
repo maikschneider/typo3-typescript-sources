@@ -23,7 +23,7 @@ npm install github:maikschneider/typo3-typescript-sources#main
 
 - **Original Repository:** [TYPO3/typo3](https://github.com/TYPO3/typo3)
 - **Source Path:** `Build/Sources/TypeScript/`
-- **Current TYPO3 Version:** `main@240155382945 (15.0.0-dev)`
+- **Current TYPO3 Version:** `main@84a6c475a037 (15.0.0-dev)`
 
 ## 🌿 Branches
 
